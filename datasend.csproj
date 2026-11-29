@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DataSend</RootNamespace>
+    <AssemblyName>DataSend</AssemblyName>
+    <ApplicationIcon>djs-ani.ico</ApplicationIcon>
+    <!-- Wie DataClean: Die Oberfläche rechnet in festen Pixeln, Windows skaliert das Fenster. -->
+    <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <Product>DataSend</Product>
+    <Description>Sendet festgelegte Dateien zeitgesteuert per E-Mail, FTP, SFTP, WebDAV, HTTP, S3, Dropbox, OneDrive, Google Drive oder in einen Ordner.</Description>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="DataSend.Tests\**" />
+    <EmbeddedResource Remove="DataSend.Tests\**" />
+    <None Remove="DataSend.Tests\**" />
+    <EmbeddedResource Include="djs-ani.ico" LogicalName="DataSend.app.ico" />
+    <InternalsVisibleTo Include="DataSend.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+  </ItemGroup>
+
+</Project>

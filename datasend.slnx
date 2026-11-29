@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="datasend.csproj" />
+  <Project Path="DataSend.Tests/DataSend.Tests.csproj" />
+</Solution>
