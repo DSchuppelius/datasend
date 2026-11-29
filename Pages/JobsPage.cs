@@ -18,6 +18,7 @@ namespace DataSend.Pages {
         private readonly ThemedButton deleteButton;
         private readonly ThemedButton importButton;
         private readonly ThemedButton exportButton;
+        private readonly ThemedButton sentButton;
         private List<SendJob> jobs = new List<SendJob>();
         private HashSet<string>? registeredTasks;
         private CancellationTokenSource? runCancellation;
@@ -47,9 +48,18 @@ namespace DataSend.Pages {
             importButton.Location = new Point(547, 18);
             importButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             importButton.Click += (s, e) => ImportJobs();
+            sentButton = Ui.Button(this, "Gesendet …", 116);
+            sentButton.Size = new Size(116, 28);
+            sentButton.Location = new Point(423, 18);
+            sentButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            var sentMenu = new ContextMenuStrip();
+            sentMenu.Items.Add("Alles erneut senden (Merkliste leeren)", null, (s, e) => ForgetSent());
+            sentMenu.Items.Add("Vorhandene Dateien als gesendet vermerken", null, (s, e) => MarkSent());
+            sentButton.Click += (s, e) => sentMenu.Show(sentButton, new Point(0, sentButton.Height));
             // Die Überschrift reicht über die ganze Breite und läge sonst über den Buttons.
             exportButton.BringToFront();
             importButton.BringToFront();
+            sentButton.BringToFront();
 
             var card = new CardPanel {
                 Location = new Point(4, 76),
@@ -196,6 +206,61 @@ namespace DataSend.Pages {
             deleteButton.Enabled = idle && selected;
             importButton.Enabled = idle;
             exportButton.Enabled = idle && jobs.Count > 0;
+            sentButton.Enabled = idle && selected;
+        }
+
+        // Was ein Auftrag als "schon gesendet" kennt, lässt sich hier in beide Richtungen korrigieren.
+        private void ForgetSent() {
+            SendJob? job = SelectedJob;
+            if (job == null || IsBusy) {
+                return;
+            }
+            int known = JobStateStore.Get(job.Id).SentFiles.Count;
+            DialogResult answer = AppDialog.Show(FindForm(),
+                $"Die Merkliste von „{job.Name}“ leeren?\r\n\r\nDer Auftrag kennt {known} gesendete Datei(en). Danach gelten alle wieder als neu " +
+                "und gehen beim nächsten Lauf noch einmal raus.",
+                "Alles erneut senden", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer == DialogResult.Yes) {
+                JobStateStore.Remove(job.Id);
+                SetStatus($"Merkliste von „{job.Name}“ geleert.", busy: false);
+            }
+        }
+
+        private async void MarkSent() {
+            SendJob? job = SelectedJob;
+            if (job == null || IsBusy) {
+                return;
+            }
+            DialogResult answer = AppDialog.Show(FindForm(),
+                $"Alle Dateien, die jetzt in den Quellen von „{job.Name}“ liegen, als gesendet vermerken?\r\n\r\n" +
+                "Gesendet wird dabei nichts. Der Auftrag überspringt sie künftig, wenn er nur Ungesendetes sendet.",
+                "Als gesendet vermerken", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) {
+                return;
+            }
+            SetStatus("Dateien werden vermerkt …", busy: true);
+            var problems = new List<string>();
+            int count = await Task.Run(() => JobActivation.MarkAllAsSent(job, problems));
+            if (IsDisposed) {
+                return;
+            }
+            SetStatus($"{count} Datei(en) als gesendet vermerkt.", busy: false);
+            if (problems.Count > 0) {
+                AppDialog.Show(FindForm(), string.Join("\r\n", problems), "Aufträge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>
+        /// Fragt das Windows-Kennwort ab, wenn Aufgaben ohne Anmeldung laufen sollen und es in dieser
+        /// Sitzung noch nicht eingegeben wurde.
+        /// </summary>
+        internal static void EnsureWindowsPassword(IWin32Window? owner) {
+            if (!AppSettingsStore.Current.RunWithoutLogon || !string.IsNullOrEmpty(SchedulerService.WindowsPassword) || AppPaths.IsOverridden) {
+                return;
+            }
+            SchedulerService.WindowsPassword = InputDialog.Ask(owner, "Windows-Kennwort",
+                $"Damit Aufträge auch ohne Anmeldung laufen, braucht die Aufgabenplanung das Windows-Kennwort von {Environment.UserName}. " +
+                "DataSend speichert es nicht; Windows verwahrt es bei der Aufgabe.", password: true);
         }
 
         private void EditSelected() {
@@ -232,6 +297,9 @@ namespace DataSend.Pages {
                 return;
             }
 
+            if (SchedulerService.NeedsTask(job) || AgentService.HandlesSchedule(job.Schedule.Kind)) {
+                EnsureWindowsPassword(FindForm());
+            }
             SetStatus("Zeitplan wird eingerichtet …", busy: true);
             List<string> problems;
             try {
@@ -287,7 +355,7 @@ namespace DataSend.Pages {
 
             if (!dryRun) {
                 DialogResult answer = AppDialog.Show(FindForm(),
-                    $"Auftrag „{job.Name}“ jetzt ausführen?\r\n\r\nZiel ({FileTransports.KindName(job.Target.Kind)}): {FileTransports.Describe(job)}",
+                    $"Auftrag „{job.Name}“ jetzt ausführen?\r\n\r\nZiel: {FileTransports.Describe(job)}",
                     "Jetzt senden", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes) {
                     return;

@@ -3,7 +3,7 @@ namespace DataSend.UI {
     internal sealed class InputDialog : FuturisticForm {
         private readonly ThemedTextBox inputBox;
 
-        private InputDialog(string title, string prompt) {
+        private InputDialog(string title, string prompt, bool password) {
             Text = title;
             CaptionSubtitle = title;
             EnableMinimizeButton = false;
@@ -28,6 +28,7 @@ namespace DataSend.UI {
             });
 
             inputBox = new ThemedTextBox { Location = new Point(gutter, gutter + promptHeight + 6), Size = new Size(textWidth, 25) };
+            inputBox.UseSystemPasswordChar = password;
             Controls.Add(inputBox);
 
             var okButton = new ThemedButton {
@@ -52,15 +53,16 @@ namespace DataSend.UI {
         }
 
         /// <returns>Die Eingabe ohne Leerraum am Rand; <c>null</c> bei Abbruch oder leerer Eingabe.</returns>
-        public static string? Ask(IWin32Window? owner, string title, string prompt) {
-            using (var dialog = new InputDialog(title, prompt)) {
+        /// <param name="password">Eingabe verdeckt anzeigen; sie wird dann auch nicht um Leerzeichen gekürzt.</param>
+        public static string? Ask(IWin32Window? owner, string title, string prompt, bool password = false) {
+            using (var dialog = new InputDialog(title, prompt, password)) {
                 if (owner is Form form) {
                     dialog.TopMost = form.TopMost;
                 }
                 if (dialog.ShowDialog(owner) != DialogResult.OK) {
                     return null;
                 }
-                string value = dialog.inputBox.Text.Trim();
+                string value = password ? dialog.inputBox.Text : dialog.inputBox.Text.Trim();
                 return value.Length > 0 ? value : null;
             }
         }

@@ -27,7 +27,7 @@ namespace DataSend.Services {
                     PgpPublicKey? fallback = null;
                     foreach (PgpPublicKeyRing ring in bundle.GetKeyRings()) {
                         foreach (PgpPublicKey key in ring.GetPublicKeys()) {
-                            if (!key.IsEncryptionKey || key.IsRevoked() || IsExpired(key)) {
+                            if (!key.IsEncryptionKey || key.HasRevocation() || IsExpired(key)) {
                                 continue;
                             }
                             // Üblich ist ein eigener Unterschlüssel zum Verschlüsseln; der Hauptschlüssel signiert.

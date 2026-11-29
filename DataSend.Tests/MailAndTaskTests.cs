@@ -208,6 +208,91 @@ namespace DataSend.Tests {
             }
         }
 
+        private static OutgoingMail SimpleMail() {
+            return new OutgoingMail { FromAddress = "box@example.org", To = new List<string> { "a@example.org" }, Subject = "Test", Body = "Hallo" };
+        }
+
+        [TestMethod]
+        public async Task OAuth_Google_AuthenticatesWithAccessTokenInsteadOfPassword() {
+            using (var tokens = new LocalHttpServer(call => {
+                Assert.AreEqual("refresh_token", call.Form["grant_type"]);
+                Assert.AreEqual("CLIENT", call.Form["client_id"]);
+                Assert.AreEqual("SECRET", call.Form["client_secret"]);
+                return call.Form["refresh_token"] == "RT"
+                    ? LocalHttpServer.Reply.Ok("{\"access_token\":\"AT-MAIL\"}")
+                    : LocalHttpServer.Reply.Error(400, "{\"error\":\"invalid_grant\",\"error_description\":\"Token has been expired or revoked.\"}");
+            }))
+            using (var server = new FakeSmtpServer { ExpectedToken = "AT-MAIL" }) {
+                DataSend.Services.Transfers.CloudEndpoints.GoogleToken = tokens.Url + "/token";
+                try {
+                    var settings = new AppSettings {
+                        SmtpHost = "127.0.0.1", SmtpPort = server.Port, SmtpSecurity = SmtpSecurity.None, SmtpTimeoutSeconds = 10,
+                        SmtpAuth = SmtpAuthMode.Google, SmtpUser = "box@example.org", SmtpOAuthClientId = "CLIENT",
+                        SmtpOAuthSecretEncrypted = SecureSettings.Encrypt("SECRET"),
+                        // Ein altes Passwort darf bei OAuth keine Rolle mehr spielen.
+                        SmtpPasswordEncrypted = SecureSettings.Encrypt("altes-passwort")
+                    };
+                    DataSend.Services.Transfers.TokenStore.Set(AppSettings.SmtpTokenId, "RT");
+
+                    await new SmtpMailTransport().SendAsync(SimpleMail(), settings, CancellationToken.None);
+                    await server.Completed.WaitAsync(TimeSpan.FromSeconds(10));
+
+                    Assert.AreEqual("XOAUTH2", server.AuthMechanism);
+                    Assert.AreEqual("user=box@example.org\u0001auth=Bearer AT-MAIL\u0001\u0001", server.AuthPayload);
+                    CollectionAssert.AreEqual(new[] { "<a@example.org>" }, server.Recipients);
+
+                    // Widerrufene Anmeldung: klare Meldung, wo neu anzumelden ist.
+                    DataSend.Services.Transfers.TokenStore.Set(AppSettings.SmtpTokenId, "ABGELAUFEN");
+                    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                        () => SmtpMailTransport.GetOAuthTokenAsync(settings, CancellationToken.None));
+                    StringAssert.Contains(ex.Message, "in den Einstellungen neu anmelden");
+                } finally {
+                    DataSend.Services.Transfers.CloudEndpoints.Reset();
+                }
+            }
+        }
+
+        [TestMethod]
+        public async Task OAuth_Microsoft_AsksForMailScopeAndKeepsRotatedToken() {
+            using (var tokens = new LocalHttpServer(call => {
+                Assert.AreEqual("mandant/oauth2/v2.0/token", call.Path);
+                Assert.AreEqual("https://outlook.office.com/SMTP.Send offline_access", call.Form["scope"]);
+                Assert.AreEqual("RT0", call.Form["refresh_token"]);
+                return LocalHttpServer.Reply.Ok("{\"access_token\":\"AT-MS\",\"refresh_token\":\"RT1\"}");
+            }))
+            using (var server = new FakeSmtpServer { ExpectedToken = "AT-MS" }) {
+                DataSend.Services.Transfers.CloudEndpoints.MicrosoftLogin = tokens.Url;
+                try {
+                    var settings = new AppSettings {
+                        SmtpHost = "127.0.0.1", SmtpPort = server.Port, SmtpSecurity = SmtpSecurity.None, SmtpTimeoutSeconds = 10,
+                        SmtpAuth = SmtpAuthMode.Microsoft, SmtpUser = "box@example.org", SmtpOAuthClientId = "APP", SmtpOAuthTenant = "mandant"
+                    };
+                    DataSend.Services.Transfers.TokenStore.Set(AppSettings.SmtpTokenId, "RT0");
+
+                    await new SmtpMailTransport().SendAsync(SimpleMail(), settings, CancellationToken.None);
+                    await server.Completed.WaitAsync(TimeSpan.FromSeconds(10));
+
+                    StringAssert.Contains(server.AuthPayload, "auth=Bearer AT-MS");
+                    Assert.AreEqual("RT1", DataSend.Services.Transfers.TokenStore.Get(AppSettings.SmtpTokenId));
+                    Assert.AreEqual(0, tokens.Failures.Count, string.Join("; ", tokens.Failures));
+                } finally {
+                    DataSend.Services.Transfers.CloudEndpoints.Reset();
+                }
+            }
+        }
+
+        [TestMethod]
+        public async Task OAuth_WithoutSignInOrClientId_SaysWhatIsMissing() {
+            var settings = new AppSettings { SmtpHost = "127.0.0.1", SmtpAuth = SmtpAuthMode.Microsoft, SmtpUser = "box@example.org" };
+            InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => SmtpMailTransport.GetOAuthTokenAsync(settings, CancellationToken.None));
+            StringAssert.Contains(ex.Message, "Client-ID");
+
+            settings.SmtpOAuthClientId = "APP";
+            ex = await Assert.ThrowsAsync<InvalidOperationException>(() => SmtpMailTransport.GetOAuthTokenAsync(settings, CancellationToken.None));
+            StringAssert.Contains(ex.Message, "noch niemand angemeldet");
+        }
+
         [TestMethod]
         public async Task TestConnection_FailsFastWithoutServer() {
             int port;
@@ -232,6 +317,11 @@ namespace DataSend.Tests {
             public List<string> Recipients { get; } = new List<string>();
             public Task<string> Completed => completed.Task;
 
+            /// <summary>Gesetzt: Der Server verlangt die Anmeldung per OAuth mit genau diesem Zugriffstoken.</summary>
+            public string? ExpectedToken { get; set; }
+            public string AuthMechanism { get; private set; } = string.Empty;
+            public string AuthPayload { get; private set; } = string.Empty;
+
             private async Task ServeAsync() {
                 try {
                     using (TcpClient client = await listener.AcceptTcpClientAsync())
@@ -242,8 +332,22 @@ namespace DataSend.Tests {
                         var data = new StringBuilder();
                         string? line;
                         while ((line = await reader.ReadLineAsync()) != null) {
-                            if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase) || line.StartsWith("HELO", StringComparison.OrdinalIgnoreCase)) {
+                            if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase) && ExpectedToken != null) {
+                                await writer.WriteLineAsync("250-localhost");
+                                await writer.WriteLineAsync("250 AUTH XOAUTH2 PLAIN LOGIN");
+                            } else if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase) || line.StartsWith("HELO", StringComparison.OrdinalIgnoreCase)) {
                                 await writer.WriteLineAsync("250 localhost");
+                            } else if (line.StartsWith("AUTH ", StringComparison.OrdinalIgnoreCase)) {
+                                string[] parts = line.Split(' ');
+                                AuthMechanism = parts[1];
+                                string payload = parts.Length > 2 ? parts[2] : string.Empty;
+                                if (payload.Length == 0) {
+                                    await writer.WriteLineAsync("334 ");
+                                    payload = await reader.ReadLineAsync() ?? string.Empty;
+                                }
+                                AuthPayload = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
+                                bool accepted = AuthMechanism == "XOAUTH2" && AuthPayload.Contains("auth=Bearer " + ExpectedToken, StringComparison.Ordinal);
+                                await writer.WriteLineAsync(accepted ? "235 2.7.0 Accepted" : "535 5.7.8 Username and Password not accepted");
                             } else if (line.StartsWith("RCPT TO:", StringComparison.OrdinalIgnoreCase)) {
                                 Recipients.Add(line.Substring(8).Trim().Split(' ')[0]);
                                 await writer.WriteLineAsync("250 OK");

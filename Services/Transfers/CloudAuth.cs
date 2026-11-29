@@ -232,9 +232,13 @@ namespace DataSend.Services.Transfers {
         /// </summary>
         public const string Scope = "https://www.googleapis.com/auth/drive";
 
+        /// <summary>Senden über Gmail per SMTP; einen engeren Bereich bietet Google dafür nicht an.</summary>
+        public const string MailScope = "https://mail.google.com/";
+
         /// <param name="openBrowser">Bekommt die Adresse der Google-Anmeldung; wird sofort gerufen, vor dem ersten Warten.</param>
         /// <returns>Das dauerhafte Aktualisierungstoken.</returns>
-        public static async Task<string> SignInAsync(string clientId, string clientSecret, Action<string> openBrowser, CancellationToken cancellationToken) {
+        public static async Task<string> SignInAsync(string clientId, string clientSecret, Action<string> openBrowser, CancellationToken cancellationToken,
+            string scope = Scope) {
             string verifier = DropboxAuth.Base64Url(RandomNumberGenerator.GetBytes(32));
             string challenge = DropboxAuth.Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
             string state = DropboxAuth.Base64Url(RandomNumberGenerator.GetBytes(16));
@@ -252,7 +256,7 @@ namespace DataSend.Services.Transfers {
 
                 // prompt=consent: Ohne erneute Zustimmung gäbe Google bei einer zweiten Anmeldung kein Aktualisierungstoken mehr aus.
                 openBrowser($"{CloudEndpoints.GoogleAuthorize}?client_id={Uri.EscapeDataString(clientId)}" +
-                            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(Scope)}" +
+                            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}" +
                             $"&code_challenge={challenge}&code_challenge_method=S256&state={state}&access_type=offline&prompt=consent");
 
                 string code = await WaitForCodeAsync(listener, state, cancellationToken).ConfigureAwait(false);
@@ -311,9 +315,12 @@ namespace DataSend.Services.Transfers {
             }
         }
 
-        public static async Task<string> GetAccessTokenAsync(string clientId, string clientSecret, string refreshToken, CancellationToken cancellationToken) {
+        /// <param name="service">Wofür die Anmeldung gilt, für die Fehlermeldung.</param>
+        /// <param name="where">Wo der Benutzer sich neu anmeldet, für die Fehlermeldung.</param>
+        public static async Task<string> GetAccessTokenAsync(string clientId, string clientSecret, string refreshToken, CancellationToken cancellationToken,
+            string service = "Google Drive", string where = "im Auftrag unter „Ziel“") {
             if (refreshToken.Length == 0) {
-                throw new InvalidOperationException("Bei Google Drive ist noch niemand angemeldet. Bitte im Auftrag unter „Ziel“ anmelden.");
+                throw new InvalidOperationException($"Bei {service} ist noch niemand angemeldet. Bitte {where} anmelden.");
             }
             var form = new Dictionary<string, string> {
                 ["grant_type"] = "refresh_token",
@@ -323,7 +330,7 @@ namespace DataSend.Services.Transfers {
             AddSecret(form, clientSecret);
             TokenResponse response = await TokenResponse.PostAsync(CloudEndpoints.GoogleToken, form, cancellationToken).ConfigureAwait(false);
             if (response.AccessToken.Length == 0) {
-                throw new InvalidOperationException($"Die Anmeldung bei Google Drive gilt nicht mehr ({response.Reason}). Bitte im Auftrag unter „Ziel“ neu anmelden.");
+                throw new InvalidOperationException($"Die Anmeldung bei {service} gilt nicht mehr ({response.Reason}). Bitte {where} neu anmelden.");
             }
             return response.AccessToken;
         }
@@ -354,9 +361,16 @@ namespace DataSend.Services.Transfers {
             return string.IsNullOrWhiteSpace(tenant) ? "common" : tenant.Trim();
         }
 
-        public static async Task<DeviceCodeInfo> StartDeviceCodeAsync(string tenant, string clientId, bool allDrives, CancellationToken cancellationToken) {
+        /// <summary>Senden über den Postausgang von Microsoft 365 und Outlook.com.</summary>
+        public const string MailScope = "https://outlook.office.com/SMTP.Send offline_access";
+
+        public static Task<DeviceCodeInfo> StartDeviceCodeAsync(string tenant, string clientId, bool allDrives, CancellationToken cancellationToken) {
+            return StartDeviceCodeAsync(tenant, clientId, Scope(allDrives), cancellationToken);
+        }
+
+        public static async Task<DeviceCodeInfo> StartDeviceCodeAsync(string tenant, string clientId, string scope, CancellationToken cancellationToken) {
             string url = $"{CloudEndpoints.MicrosoftLogin}/{Uri.EscapeDataString(Tenant(tenant))}/oauth2/v2.0/devicecode";
-            using (var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["client_id"] = clientId, ["scope"] = Scope(allDrives) }))
+            using (var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["client_id"] = clientId, ["scope"] = scope }))
             using (HttpResponseMessage response = await CloudHttp.Client.PostAsync(url, content, cancellationToken).ConfigureAwait(false)) {
                 string body = await CloudHttp.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                 try {
@@ -422,21 +436,27 @@ namespace DataSend.Services.Transfers {
         /// Holt ein Zugriffstoken. Microsoft gibt dabei meist ein neues Aktualisierungstoken aus,
         /// das das alte ersetzt; es wird unter <paramref name="tokenId"/> zurückgeschrieben.
         /// </summary>
-        public static async Task<string> GetAccessTokenAsync(string tenant, string clientId, string tokenId, CancellationToken cancellationToken) {
+        /// <param name="scope">Für welchen Dienst das Zugriffstoken gelten soll; leer = wie bei der Anmeldung.</param>
+        public static async Task<string> GetAccessTokenAsync(string tenant, string clientId, string tokenId, CancellationToken cancellationToken,
+            string scope = "", string service = "OneDrive", string where = "im Auftrag unter „Ziel“") {
             string refreshToken = TokenStore.Get(tokenId);
             if (refreshToken.Length == 0) {
-                throw new InvalidOperationException("Bei OneDrive ist noch niemand angemeldet. Bitte im Auftrag unter „Ziel“ anmelden.");
+                throw new InvalidOperationException($"Bei {service} ist noch niemand angemeldet. Bitte {where} anmelden.");
             }
 
             string url = $"{CloudEndpoints.MicrosoftLogin}/{Uri.EscapeDataString(Tenant(tenant))}/oauth2/v2.0/token";
-            TokenResponse response = await TokenResponse.PostAsync(url, new Dictionary<string, string> {
+            var form = new Dictionary<string, string> {
                 ["grant_type"] = "refresh_token",
                 ["client_id"] = clientId,
                 ["refresh_token"] = refreshToken
-            }, cancellationToken).ConfigureAwait(false);
+            };
+            if (scope.Length > 0) {
+                form["scope"] = scope;
+            }
+            TokenResponse response = await TokenResponse.PostAsync(url, form, cancellationToken).ConfigureAwait(false);
 
             if (response.AccessToken.Length == 0) {
-                throw new InvalidOperationException($"Die Anmeldung bei OneDrive gilt nicht mehr ({response.Reason}). Bitte im Auftrag unter „Ziel“ neu anmelden.");
+                throw new InvalidOperationException($"Die Anmeldung bei {service} gilt nicht mehr ({response.Reason}). Bitte {where} neu anmelden.");
             }
             if (response.RefreshToken.Length > 0 && response.RefreshToken != refreshToken) {
                 TokenStore.Set(tokenId, response.RefreshToken);

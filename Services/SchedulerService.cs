@@ -14,44 +14,74 @@ namespace DataSend.Services {
         private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
         /// <returns><c>null</c>, wenn der Zeitplan keine Aufgabe braucht (nur von Hand).</returns>
-        public static string? Build(SendJob job, string exePath, string userSid, DateTime today) {
+        /// <param name="withoutLogon">
+        /// Mit hinterlegtem Kennwort: Die Aufgabe läuft auch, wenn niemand angemeldet ist. Windows
+        /// lädt dafür das Benutzerprofil, sodass die mit DPAPI geschützten Passwörter lesbar bleiben.
+        /// </param>
+        public static string? Build(SendJob job, string exePath, string userSid, DateTime today, bool withoutLogon = false) {
             XElement? trigger = BuildTrigger(job.Schedule, userSid, today);
             if (trigger == null) {
                 return null;
+            }
+            return Document($"DataSend-Auftrag „{job.Name}“: {ScheduleCalculator.Describe(job.Schedule)}", trigger, userSid, withoutLogon,
+                "PT2H", exePath, $"/run={job.Id}");
+        }
+
+        /// <summary>
+        /// Aufgabe für den Hintergrund-Agenten, wenn er ohne Anmeldung laufen soll: startet mit dem
+        /// Rechner, läuft unbegrenzt und wird nach einem Absturz neu gestartet.
+        /// </summary>
+        public static string BuildAgent(string exePath, string userSid) {
+            var trigger = new XElement(Ns + "BootTrigger",
+                new XElement(Ns + "Enabled", "true"),
+                // Dienste wie Netzwerk und Anmeldeinformationen brauchen nach dem Start einen Moment.
+                new XElement(Ns + "Delay", "PT1M"));
+            return Document("DataSend: Ordnerüberwachung und Aufträge „bei Anmeldung“, auch ohne angemeldeten Benutzer", trigger, userSid, true,
+                "PT0S", exePath, "/agent /service");
+        }
+
+        private static string Document(string description, XElement trigger, string userSid, bool withoutLogon, string timeLimit,
+            string exePath, string arguments) {
+            var settings = new XElement(Ns + "Settings",
+                new XElement(Ns + "MultipleInstancesPolicy", "IgnoreNew"),
+                new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
+                new XElement(Ns + "StopIfGoingOnBatteries", "false"),
+                new XElement(Ns + "AllowHardTerminate", "true"),
+                // War der Rechner zur geplanten Zeit aus, läuft der Auftrag beim nächsten Start.
+                new XElement(Ns + "StartWhenAvailable", "true"),
+                new XElement(Ns + "RunOnlyIfNetworkAvailable", "false"),
+                new XElement(Ns + "AllowStartOnDemand", "true"),
+                new XElement(Ns + "Enabled", "true"),
+                new XElement(Ns + "Hidden", "false"),
+                new XElement(Ns + "RunOnlyIfIdle", "false"),
+                new XElement(Ns + "WakeToRun", "false"),
+                new XElement(Ns + "ExecutionTimeLimit", timeLimit),
+                new XElement(Ns + "Priority", "7"));
+            if (timeLimit == "PT0S") {
+                settings.Add(new XElement(Ns + "RestartOnFailure",
+                    new XElement(Ns + "Interval", "PT5M"),
+                    new XElement(Ns + "Count", "3")));
             }
 
             var document = new XDocument(
                 new XElement(Ns + "Task", new XAttribute("version", "1.2"),
                     new XElement(Ns + "RegistrationInfo",
                         new XElement(Ns + "Author", "DataSend"),
-                        new XElement(Ns + "Description", $"DataSend-Auftrag „{job.Name}“: {ScheduleCalculator.Describe(job.Schedule)}")),
+                        new XElement(Ns + "Description", description)),
                     new XElement(Ns + "Triggers", trigger),
                     new XElement(Ns + "Principals",
                         new XElement(Ns + "Principal", new XAttribute("id", "Author"),
                             new XElement(Ns + "UserId", userSid),
-                            // Läuft in der Sitzung des Benutzers: Nur dort lässt sich das mit DPAPI
-                            // geschützte SMTP-Passwort entschlüsseln und sind Netzlaufwerke verbunden.
-                            new XElement(Ns + "LogonType", "InteractiveToken"),
+                            // InteractiveToken läuft in der Sitzung des Benutzers; Password auch ohne sie.
+                            // In beiden Fällen ist es der Benutzer selbst – nur er kann die mit DPAPI
+                            // geschützten Passwörter entschlüsseln.
+                            new XElement(Ns + "LogonType", withoutLogon ? "Password" : "InteractiveToken"),
                             new XElement(Ns + "RunLevel", "LeastPrivilege"))),
-                    new XElement(Ns + "Settings",
-                        new XElement(Ns + "MultipleInstancesPolicy", "IgnoreNew"),
-                        new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
-                        new XElement(Ns + "StopIfGoingOnBatteries", "false"),
-                        new XElement(Ns + "AllowHardTerminate", "true"),
-                        // War der Rechner zur geplanten Zeit aus, läuft der Auftrag beim nächsten Start.
-                        new XElement(Ns + "StartWhenAvailable", "true"),
-                        new XElement(Ns + "RunOnlyIfNetworkAvailable", "false"),
-                        new XElement(Ns + "AllowStartOnDemand", "true"),
-                        new XElement(Ns + "Enabled", "true"),
-                        new XElement(Ns + "Hidden", "false"),
-                        new XElement(Ns + "RunOnlyIfIdle", "false"),
-                        new XElement(Ns + "WakeToRun", "false"),
-                        new XElement(Ns + "ExecutionTimeLimit", "PT2H"),
-                        new XElement(Ns + "Priority", "7")),
+                    settings,
                     new XElement(Ns + "Actions", new XAttribute("Context", "Author"),
                         new XElement(Ns + "Exec",
                             new XElement(Ns + "Command", exePath),
-                            new XElement(Ns + "Arguments", $"/run={job.Id}")))));
+                            new XElement(Ns + "Arguments", arguments)))));
 
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + Environment.NewLine + document.ToString();
         }
@@ -181,11 +211,15 @@ namespace DataSend.Services {
                 sid = identity.User!.Value;
             }
 
-            string? xml = TaskXmlBuilder.Build(job, exePath, sid, DateTime.Today);
+            bool withoutLogon = AppSettingsStore.Current.RunWithoutLogon;
+            string? xml = TaskXmlBuilder.Build(job, exePath, sid, DateTime.Today, withoutLogon);
             if (xml == null) {
                 Delete(job.Id);
                 message = "Der Zeitplan ist unvollständig (kein Tag gewählt).";
                 return false;
+            }
+            if (withoutLogon) {
+                return RegisterWithPassword(TaskNameFor(job.Id), xml, out message);
             }
 
             string file = Path.Combine(Path.GetTempPath(), $"DataSend-Task-{Guid.NewGuid():N}.xml");
@@ -205,9 +239,111 @@ namespace DataSend.Services {
             }
         }
 
+        public const string PasswordNeededMessage =
+            "Für „auch ohne Anmeldung ausführen“ wird das Windows-Kennwort gebraucht. Bitte den Auftrag in DataSend noch einmal speichern.";
+
+        /// <summary>
+        /// Das Windows-Kennwort des Benutzers für Aufgaben, die ohne Anmeldung laufen. Es wird nur
+        /// im Speicher gehalten, solange die Oberfläche offen ist, und nirgends abgelegt – Windows
+        /// selbst verwahrt es zur Aufgabe.
+        /// </summary>
+        public static string? WindowsPassword { get; set; }
+
+        public static string AgentTaskName {
+            get { return $@"{TaskFolder}\Agent"; }
+        }
+
+        private static bool RegisterWithPassword(string taskName, string xml, out string message) {
+            if (string.IsNullOrEmpty(WindowsPassword)) {
+                message = PasswordNeededMessage;
+                return false;
+            }
+            string user;
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent()) {
+                user = identity.Name;
+            }
+            return RegisterViaCom(taskName, xml, user, WindowsPassword, logonType: 1, out message);
+        }
+
+        /// <summary>
+        /// Trägt eine Aufgabe über die Schnittstelle der Aufgabenplanung ein. Anders als bei
+        /// schtasks.exe steht das Kennwort so nie in einer Befehlszeile.
+        /// </summary>
+        /// <param name="logonType">1 = mit Kennwort (läuft ohne Anmeldung), 3 = in der Sitzung des Benutzers.</param>
+        internal static bool RegisterViaCom(string taskName, string xml, string? user, string? password, int logonType, out string message) {
+            try {
+                Type? type = Type.GetTypeFromProgID("Schedule.Service");
+                if (type == null) {
+                    message = "Die Aufgabenplanung ist auf diesem Rechner nicht erreichbar.";
+                    return false;
+                }
+                dynamic service = Activator.CreateInstance(type)!;
+                try {
+                    service.Connect();
+                    dynamic root = service.GetFolder(@"\");
+                    try {
+                        // 6 = anlegen oder ersetzen. Fehlende Ordner im Namen legt die Aufgabenplanung selbst an.
+                        dynamic task = root.RegisterTask(taskName, xml, 6, user, password, logonType, null);
+                        System.Runtime.InteropServices.Marshal.FinalReleaseComObject(task);
+                    } finally {
+                        System.Runtime.InteropServices.Marshal.FinalReleaseComObject(root);
+                    }
+                } finally {
+                    System.Runtime.InteropServices.Marshal.FinalReleaseComObject(service);
+                }
+                message = string.Empty;
+                return true;
+            } catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException || ex is UnauthorizedAccessException
+                                         || ex is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException || ex is ArgumentException) {
+                Logger.Warn($"Aufgabe {taskName} nicht eingetragen: {ex.Message}", "SchedulerService");
+                int code = ex.HResult;
+                message = code == unchecked((int)0x8007052E) || code == unchecked((int)0x80070056)
+                    ? "Windows lehnt das Kennwort ab."
+                    : code == unchecked((int)0x80070569)
+                        ? "Dem Benutzerkonto fehlt das Recht „Anmelden als Stapelverarbeitungsauftrag“ (Lokale Sicherheitsrichtlinie)."
+                        : ex.Message.Trim();
+                // Ein falsches Kennwort soll nicht bei jedem weiteren Auftrag erneut probiert werden.
+                if (message == "Windows lehnt das Kennwort ab.") {
+                    WindowsPassword = null;
+                }
+                return false;
+            }
+        }
+
+        /// <summary>Richtet die Aufgabe für den Agenten ohne Anmeldung ein und startet sie.</summary>
+        public static bool SyncAgentTask(bool needed, out string message) {
+            message = string.Empty;
+            if (!needed) {
+                RunSchtasks($"/Delete /TN \"{AgentTaskName}\" /F", out _, logFailure: false);
+                return true;
+            }
+            string exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule!.FileName;
+            string sid;
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent()) {
+                sid = identity.User!.Value;
+            }
+            if (!RegisterWithPassword(AgentTaskName, TaskXmlBuilder.BuildAgent(exePath, sid), out message)) {
+                return false;
+            }
+            return RunSchtasks($"/Run /TN \"{AgentTaskName}\"", out message);
+        }
+
+        /// <summary>True, wenn die Aufgabe für den Agenten eingetragen ist.</summary>
+        public static bool IsAgentTaskRegistered() {
+            return RunSchtasks($"/Query /TN \"{AgentTaskName}\"", out _, logFailure: false);
+        }
+
         /// <summary>Entfernt die Aufgabe des Auftrags; fehlt sie, ist das kein Fehler.</summary>
         public static void Delete(string jobId) {
             RunSchtasks($"/Delete /TN \"{TaskNameFor(jobId)}\" /F", out _, logFailure: false);
+        }
+
+        /// <summary>Entfernt alles, was DataSend in der Aufgabenplanung eingetragen hat – für die Deinstallation.</summary>
+        public static void DeleteAll() {
+            foreach (string id in RegisteredJobIds()) {
+                Delete(id);
+            }
+            RunSchtasks($"/Delete /TN \"{AgentTaskName}\" /F", out _, logFailure: false);
         }
 
         /// <summary>Die IDs aller Aufträge, für die eine Aufgabe eingetragen ist.</summary>

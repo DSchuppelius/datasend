@@ -91,7 +91,11 @@ namespace DataSend.Services {
 
                 await client.ConnectAsync(settings.SmtpHost.Trim(), settings.SmtpPort, MapSecurity(settings.SmtpSecurity), cancellationToken).ConfigureAwait(false);
 
-                if (!string.IsNullOrEmpty(settings.SmtpUser)) {
+                if (settings.SmtpAuth != SmtpAuthMode.Password) {
+                    // Microsoft 365 und Gmail nehmen statt eines Passworts ein kurzlebiges Zugriffstoken.
+                    string accessToken = await GetOAuthTokenAsync(settings, cancellationToken).ConfigureAwait(false);
+                    await client.AuthenticateAsync(new SaslMechanismOAuth2(settings.SmtpUser.Trim(), accessToken), cancellationToken).ConfigureAwait(false);
+                } else if (!string.IsNullOrEmpty(settings.SmtpUser)) {
                     string password = SecureSettings.Decrypt(settings.SmtpPasswordEncrypted);
                     await client.AuthenticateAsync(settings.SmtpUser, password, cancellationToken).ConfigureAwait(false);
                 }
@@ -100,6 +104,22 @@ namespace DataSend.Services {
                 client.Dispose();
                 throw;
             }
+        }
+
+        internal static Task<string> GetOAuthTokenAsync(AppSettings settings, CancellationToken cancellationToken) {
+            if (string.IsNullOrWhiteSpace(settings.SmtpUser)) {
+                throw new InvalidOperationException("Für die Anmeldung am Postausgang fehlt der Benutzer (die E-Mail-Adresse des Postfachs).");
+            }
+            if (string.IsNullOrWhiteSpace(settings.SmtpOAuthClientId)) {
+                throw new InvalidOperationException("Für die Anmeldung am Postausgang fehlt die Anwendungs- bzw. Client-ID (Einstellungen).");
+            }
+            const string where = "in den Einstellungen";
+            string clientId = settings.SmtpOAuthClientId.Trim();
+            return settings.SmtpAuth == SmtpAuthMode.Microsoft
+                ? Transfers.MicrosoftAuth.GetAccessTokenAsync(settings.SmtpOAuthTenant, clientId, AppSettings.SmtpTokenId, cancellationToken,
+                    Transfers.MicrosoftAuth.MailScope, "Microsoft (Postausgang)", where)
+                : Transfers.GoogleAuth.GetAccessTokenAsync(clientId, SecureSettings.Decrypt(settings.SmtpOAuthSecretEncrypted),
+                    Transfers.TokenStore.Get(AppSettings.SmtpTokenId), cancellationToken, "Google (Postausgang)", where);
         }
 
         private static SecureSocketOptions MapSecurity(SmtpSecurity security) {

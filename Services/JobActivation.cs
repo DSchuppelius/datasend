@@ -13,15 +13,41 @@ namespace DataSend.Services {
             bool startsWatching = job.Schedule.Kind == ScheduleKind.Watch
                 && (previous == null || previous.Schedule.Kind != ScheduleKind.Watch);
             if (startsWatching && job.Schedule.WatchSkipExisting) {
-                MarkExistingAsSent(job, problems);
+                MarkAllAsSent(job, problems);
             }
 
             if (!SchedulerService.Sync(job, out string taskMessage)) {
                 problems.Add($"Die Aufgabe in der Windows-Aufgabenplanung konnte nicht angelegt werden: {taskMessage}");
             }
 
-            if (!AgentService.Sync(JobStore.LoadAll(), out string agentMessage)) {
+            List<SendJob> all = JobStore.LoadAll();
+            if (!AgentService.Sync(all, out string agentMessage)) {
                 problems.Add($"Der Hintergrund-Agent konnte nicht eingerichtet werden: {agentMessage}");
+            }
+            if (previous != null) {
+                ForgetUnusedTokens(previous, all);
+            }
+            return problems;
+        }
+
+        /// <summary>
+        /// Richtet Aufgabenplanung und Agent für alle Aufträge neu ein – nach einer eingespielten
+        /// Sicherung oder wenn sich ändert, ob Aufgaben ohne Anmeldung laufen.
+        /// </summary>
+        public static List<string> ReapplyAll() {
+            var problems = new List<string>();
+            List<SendJob> all = JobStore.LoadAll();
+            foreach (SendJob job in all) {
+                if (!SchedulerService.Sync(job, out string message)) {
+                    problems.Add($"{job.Name}: {message}");
+                    if (message == SchedulerService.PasswordNeededMessage || message == "Windows lehnt das Kennwort ab.") {
+                        // Derselbe Grund gilt für alle weiteren; einmal melden genügt.
+                        break;
+                    }
+                }
+            }
+            if (!AgentService.Sync(all, out string agentMessage)) {
+                problems.Add($"Hintergrund-Agent: {agentMessage}");
             }
             return problems;
         }
@@ -31,15 +57,26 @@ namespace DataSend.Services {
             SchedulerService.Delete(job.Id);
             JobStateStore.Remove(job.Id);
             List<SendJob> remaining = JobStore.LoadAll();
-            // Eine Anmeldung bei Dropbox, OneDrive oder Google Drive bleibt, solange ein anderer Auftrag (eine Kopie) sie nutzt.
-            if (job.Target.TokenId.Length > 0 && !remaining.Any(j => j.Target.TokenId == job.Target.TokenId)) {
-                Transfers.TokenStore.Remove(job.Target.TokenId);
-            }
+            ForgetUnusedTokens(job, remaining);
             AgentService.Sync(remaining, out _);
         }
 
-        // Ohne Ausgangsbestand ginge beim Einrichten der Überwachung der ganze Ordnerinhalt raus.
-        private static void MarkExistingAsSent(SendJob job, List<string> problems) {
+        // Eine Anmeldung bei Dropbox, OneDrive oder Google Drive bleibt, solange ein Auftrag (auch eine Kopie) sie nutzt.
+        private static void ForgetUnusedTokens(SendJob former, List<SendJob> current) {
+            var inUse = new HashSet<string>(current.SelectMany(j => j.AllTargets()).Select(t => t.TokenId), StringComparer.Ordinal);
+            foreach (string tokenId in former.AllTargets().Select(t => t.TokenId).Where(id => id.Length > 0).Distinct()) {
+                if (!inUse.Contains(tokenId)) {
+                    Transfers.TokenStore.Remove(tokenId);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Vermerkt alles, was jetzt in den Quellen liegt, als schon gesendet – ohne etwas zu senden.
+        /// Ohne diesen Ausgangsbestand ginge beim Einrichten der Überwachung der ganze Ordnerinhalt raus.
+        /// </summary>
+        /// <returns>Anzahl der vermerkten Dateien.</returns>
+        public static int MarkAllAsSent(SendJob job, List<string> problems) {
             SendJob probe = job.Clone();
             probe.Selection = FileSelection.All;
             probe.Schedule.Kind = ScheduleKind.Manual;
@@ -55,10 +92,13 @@ namespace DataSend.Services {
             } catch (InvalidOperationException ex) {
                 // Ein ungültiger regulärer Ausdruck, etwa aus einem importierten Auftrag.
                 problems.Add(ex.Message);
-                return;
+                return 0;
             }
-            JobStateStore.MarkSent(job.Id, existing.Files.Select(f => new KeyValuePair<string, string>(f.Path, f.Fingerprint)));
+            JobStateStore.MarkSent(job.Id,
+                existing.Files.Select(f => new KeyValuePair<string, string>(f.Path, f.Fingerprint)),
+                job.DetectByContent ? existing.Files.Select(f => f.ContentHash).Where(h => h.Length > 0).ToList() : null);
             problems.AddRange(existing.Warnings);
+            return existing.Files.Count;
         }
     }
 }

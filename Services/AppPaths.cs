@@ -42,9 +42,17 @@ namespace DataSend.Services {
     /// ein Lauf aus der Aufgabenplanung und das geöffnete Fenster sich gegenseitig überschreiben.
     /// </summary>
     internal static class JsonStore {
-        private const string MutexName = @"Local\DataSend.Store";
+        // Über alle Sitzungen des Benutzers hinweg: Ein Lauf ohne Anmeldung arbeitet in einer anderen
+        // Sitzung als die Oberfläche und muss trotzdem dieselbe Sperre sehen.
+        private static readonly string MutexName = @"Global\DataSend.Store." + UserSid();
 
-        private static readonly JsonSerializerOptions Options = new JsonSerializerOptions {
+        private static string UserSid() {
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent()) {
+                return identity.User?.Value ?? Environment.UserName;
+            }
+        }
+
+        internal static readonly JsonSerializerOptions Options = new JsonSerializerOptions {
             WriteIndented = true,
             Converters = { new JsonStringEnumConverter() }
         };

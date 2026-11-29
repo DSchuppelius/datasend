@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DataSend.Pages;
+using DataSend.Services;
 using DataSend.UI;
 
 namespace DataSend {
@@ -19,6 +20,9 @@ namespace DataSend {
         private readonly HistoryPage historyPage;
         private readonly SettingsPage settingsPage;
         private readonly Panel footerPanel;
+        private Panel updateSeparator = null!;
+        private LinkLabel updateLink = null!;
+        private string updateUrl = UpdateChecker.ReleasesPage;
         private readonly System.Windows.Forms.Timer refreshTimer;
         private NavItem? navOverview;
         private NavItem? navJobs;
@@ -100,8 +104,33 @@ namespace DataSend {
             mailLink.LinkClicked += (s, e) => OpenShell($"mailto:{mailLink.Text}?subject=Anfrage");
             flow.Controls.Add(mailLink);
 
+            // Erscheint nur, wenn auf GitHub eine neuere Version liegt.
+            updateSeparator = new Panel { Size = new Size(1, 18), Margin = new Padding(14, 0, 14, 0), Tag = "separator", Visible = false };
+            updateLink = new LinkLabel { AutoSize = true, Font = footerFont, Margin = Padding.Empty, TabStop = true, Visible = false };
+            updateLink.LinkClicked += (s, e) => OpenShell(updateUrl);
+            flow.Controls.Add(updateSeparator);
+            flow.Controls.Add(updateLink);
+
             panel.Controls.Add(flow);
             return panel;
+        }
+
+        private async void CheckForUpdate() {
+            // Mit umgelenkter Ablage (Tests, Zweitkonfiguration) bleibt die Anwendung für sich.
+            if (!AppSettingsStore.Current.CheckForUpdates || AppPaths.IsOverridden) {
+                return;
+            }
+            UpdateInfo? update;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15))) {
+                update = await UpdateChecker.CheckAsync(UpdateChecker.CurrentVersion, timeout.Token);
+            }
+            if (update == null || IsDisposed) {
+                return;
+            }
+            updateUrl = update.Url;
+            updateLink.Text = $"Version {update.Version} ist verfügbar";
+            updateSeparator.Visible = true;
+            updateLink.Visible = true;
         }
 
         private void OpenShell(string target) {
@@ -114,6 +143,7 @@ namespace DataSend {
 
         protected override void OnLoad(EventArgs e) {
             base.OnLoad(e);
+            CheckForUpdate();
             navOverview = AddNavItem(IconKind.Home, "Übersicht", (s, ev) => ShowPage(Page.Overview));
             navJobs = AddNavItem(IconKind.Mail, "Aufträge", (s, ev) => ShowPage(Page.Jobs));
             navHistory = AddNavItem(IconKind.Document, "Protokoll", (s, ev) => ShowPage(Page.History));

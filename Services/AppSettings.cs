@@ -9,8 +9,40 @@ namespace DataSend.Services {
         None
     }
 
+    /// <summary>Wie sich DataSend am Postausgangsserver ausweist.</summary>
+    public enum SmtpAuthMode {
+        Password,
+        /// <summary>Microsoft 365 / Outlook.com: OAuth, Anmeldung per Gerätecode.</summary>
+        Microsoft,
+        /// <summary>Gmail / Google Workspace: OAuth, Anmeldung im Browser.</summary>
+        Google
+    }
+
     /// <summary>Einstellungen, die für alle Aufträge gelten.</summary>
     public class AppSettings {
+        /// <summary>Unter diesem Schlüssel liegt die Anmeldung für den Postausgang im Tokenspeicher.</summary>
+        public const string SmtpTokenId = "smtp";
+
+        public SmtpAuthMode SmtpAuth { get; set; } = SmtpAuthMode.Password;
+
+        /// <summary>OAuth: Anwendungs-ID (Microsoft) bzw. Client-ID (Google) der eigenen App-Registrierung.</summary>
+        public string SmtpOAuthClientId { get; set; } = string.Empty;
+
+        /// <summary>OAuth bei Google: Clientschlüssel, mit DPAPI verschlüsselt.</summary>
+        public string SmtpOAuthSecretEncrypted { get; set; } = string.Empty;
+
+        /// <summary>OAuth bei Microsoft: Mandant; leer = common.</summary>
+        public string SmtpOAuthTenant { get; set; } = string.Empty;
+
+        /// <summary>Beim Start der Oberfläche auf GitHub nach einer neueren Version sehen.</summary>
+        public bool CheckForUpdates { get; set; } = true;
+
+        /// <summary>
+        /// Geplante Aufgaben und Hintergrund-Agent mit hinterlegtem Windows-Kennwort einrichten, damit
+        /// sie auch laufen, wenn niemand angemeldet ist.
+        /// </summary>
+        public bool RunWithoutLogon { get; set; }
+
         public string SmtpHost { get; set; } = string.Empty;
         public int SmtpPort { get; set; } = 587;
         public SmtpSecurity SmtpSecurity { get; set; } = SmtpSecurity.StartTls;

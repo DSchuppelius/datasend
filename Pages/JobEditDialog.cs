@@ -82,6 +82,23 @@ namespace DataSend.Pages {
         private Label signInLabel = null!;
         private Label cloudHintLabel = null!;
         private string tokenId = string.Empty;
+        // Mehrere Ziele: Die Felder im Reiter zeigen immer eines; die übrigen warten hier.
+        private readonly List<TransferTarget> targets = new List<TransferTarget>();
+        private int currentTarget;
+        private bool switchingTarget;
+        private ThemedComboBox targetIndexCombo = null!;
+        private ThemedButton removeTargetButton = null!;
+        private ThemedCheckBox verifyCheck = null!;
+        private ThemedCheckBox detectByContentCheck = null!;
+
+        // Erweitert
+        private ThemedTextBox namePatternBox = null!;
+        private ThemedTextBox zipPasswordBox = null!;
+        private ThemedTextBox pgpKeyBox = null!;
+        private ThemedTextBox preCommandBox = null!;
+        private ThemedTextBox postCommandBox = null!;
+        private ThemedNumericUpDown commandTimeoutNumber = null!;
+
         private bool signingIn;
         private bool signInAbortedByUser;
         private CancellationTokenSource? signInCancel;
@@ -154,6 +171,7 @@ namespace DataSend.Pages {
             AddTab("E-Mail", BuildMailTab());
             AddTab("Zeitplan", BuildScheduleTab());
             AddTab("Nachbereitung", BuildAfterTab());
+            AddTab("Erweitert", BuildAdvancedTab());
             Controls.Add(new Panel { Location = new Point(24, 131), Size = new Size(TabWidth, 1), Tag = "separator" });
 
             var saveButton = Ui.Button(this, "Speichern", 110, ButtonKind.Primary);
@@ -171,9 +189,9 @@ namespace DataSend.Pages {
 
         private void AddTab(string title, Panel panel) {
             int index = tabButtons.Count;
-            var button = Ui.Button(this, title, 124);
-            button.Size = new Size(124, 30);
-            button.Location = new Point(24 + index * 132, 96);
+            var button = Ui.Button(this, title, 113);
+            button.Size = new Size(113, 30);
+            button.Location = new Point(24 + index * 119, 96);
             button.Click += (s, e) => ShowTab(index);
             tabButtons.Add(button);
 
@@ -226,6 +244,8 @@ namespace DataSend.Pages {
                 "Alle gefundenen Dateien",
                 "Seit dem letzten Versand geänderte Dateien",
                 "Noch nicht gesendete Dateien");
+            // Wirkt bei "noch nicht gesendete" und bei der Ordnerüberwachung: Umbenannte Dateien gehen nicht doppelt raus.
+            detectByContentCheck = Ui.Check(tab, "auch am Inhalt erkennen", 504, 191);
 
             Ui.Label(tab, "Nur die neuesten", LabelLeft, 228);
             newestNumber = Ui.Number(tab, FieldLeft, 224, 70, 0, 9999, 0);
@@ -264,7 +284,25 @@ namespace DataSend.Pages {
                 "Amazon S3 und kompatible Speicher",
                 "Dropbox",
                 "OneDrive / SharePoint",
-                "Google Drive");
+                "Google Drive",
+                "Azure Blob Storage");
+
+            // Ein Auftrag kann mehrere Ziele beliefern; hier wird gewählt, welches die Felder zeigen.
+            targetIndexCombo = Ui.Combo(tab, 504, 0, 104, "Ziel 1");
+            var addTargetButton = Ui.Button(tab, "+", 46);
+            addTargetButton.Size = new Size(46, 28);
+            addTargetButton.Location = new Point(614, 0);
+            addTargetButton.Click += (s, e) => AddTarget();
+            removeTargetButton = Ui.Button(tab, "–", 46);
+            removeTargetButton.Size = new Size(46, 28);
+            removeTargetButton.Location = new Point(666, 0);
+            removeTargetButton.Click += (s, e) => RemoveTarget();
+            targetIndexCombo.SelectedIndexChanged += (s, e) => {
+                if (!switchingTarget && targetIndexCombo.SelectedIndex >= 0 && targetIndexCombo.SelectedIndex != currentTarget) {
+                    targets[currentTarget] = ReadTarget();
+                    ShowTarget(targetIndexCombo.SelectedIndex);
+                }
+            };
 
             targetMailHint = Ui.Label(tab,
                 "Die Dateien gehen als Anhang raus. Empfänger, Betreff und Text stehen im Reiter „E-Mail“, der Server in den Einstellungen.",
@@ -320,6 +358,7 @@ namespace DataSend.Pages {
 
             existsLabel = Ui.Label(tab, "Schon vorhanden", LabelLeft, 234);
             existsCombo = Ui.Combo(tab, FieldLeft, 230, 340, "Überschreiben", "Unter neuem Namen ablegen", "Auslassen");
+            verifyCheck = Ui.Check(tab, "Nach dem Hochladen prüfen", 504, 231);
             keepStructureCheck = Ui.Check(tab, "Unterordner der Quelle am Ziel nachbilden", FieldLeft, 262);
             tempNameCheck = Ui.Check(tab, "Erst als „.part“ hochladen, dann umbenennen (keine halben Dateien am Ziel)", FieldLeft, 288);
             targetCertificatesCheck = Ui.Check(tab, "Auch ungültige Zertifikate annehmen (interne Server)", FieldLeft, 314);
@@ -363,6 +402,9 @@ namespace DataSend.Pages {
             if (SelectedTargetKind == TransferKind.S3 || SelectedTargetKind == TransferKind.GoogleDrive) {
                 return "Geheimnis";
             }
+            if (SelectedTargetKind == TransferKind.AzureBlob) {
+                return "SAS-Token";
+            }
             return SelectedTargetKind == TransferKind.Sftp && keyBox.Text.Trim().Length > 0 ? "Passphrase" : "Passwort";
         }
 
@@ -375,6 +417,16 @@ namespace DataSend.Pages {
             bool google = kind == TransferKind.GoogleDrive;
             bool signIn = IsSignInKind(kind);
             bool s3 = kind == TransferKind.S3;
+            bool azure = kind == TransferKind.AzureBlob;
+            bool folder = kind == TransferKind.Folder;
+
+            // Azure braucht zwei lange Felder; sie rücken dafür an den Platz von Server und Benutzer.
+            endpointLabel.Location = new Point(LabelLeft, azure ? 40 : 136);
+            endpointBox.Location = new Point(FieldLeft, azure ? 36 : 132);
+            endpointBox.Width = azure ? 562 : 440;
+            passwordLabel.Location = new Point(azure ? LabelLeft : 420, 72);
+            passwordBox.Location = new Point(azure ? FieldLeft : 490, 68);
+            passwordBox.Width = azure ? 562 : 222;
 
             targetMailHint.Visible = mail;
             SetVisible(server, hostLabel, hostBox, portLabel, portNumber);
@@ -383,18 +435,24 @@ namespace DataSend.Pages {
             SetVisible(s3 || kind == TransferKind.OneDrive, regionLabel, regionBox);
             // Ohne das Feld daneben ist Platz für eine ganze Ordner-Adresse.
             containerBox.Width = google ? 440 : 250;
-            SetVisible(server || web || s3 || signIn, userLabel, userBox);
-            SetVisible(server || web || s3 || google, passwordLabel, passwordBox);
+            SetVisible(server || web || s3 || signIn || folder, userLabel, userBox);
+            SetVisible(server || web || s3 || google || folder || azure, passwordLabel, passwordBox);
+            userBox.PlaceholderText = folder ? "nur für Freigaben mit eigener Anmeldung" : string.Empty;
             SetVisible(!mail, pathLabel, pathBox);
             pathBrowseButton.Visible = kind == TransferKind.Folder;
             SetVisible(kind == TransferKind.Sftp, keyLabel, keyBox, keyBrowseButton, fingerprintLabel, fingerprintBox);
             SetVisible(kind == TransferKind.Http, methodLabel, methodCombo, fieldLabel, fieldBox);
             passiveCheck.Visible = kind == TransferKind.Ftp;
             SetVisible(web, headersLabel, headersBox);
-            SetVisible(s3, endpointLabel, endpointBox);
-            SetVisible(signIn, signInButton, signInLabel, cloudHintLabel);
+            SetVisible(s3 || azure, endpointLabel, endpointBox);
+            endpointLabel.Text = azure ? "Container" : "Endpunkt";
+            endpointBox.PlaceholderText = azure
+                ? "https://konto.blob.core.windows.net/container – oder die ganze SAS-URL"
+                : "leer = Amazon S3; sonst z. B. https://s3.eu-central-1.wasabisys.com";
+            SetVisible(signIn, signInButton, signInLabel);
+            cloudHintLabel.Visible = signIn || azure;
             targetSeparator.Visible = !mail;
-            SetVisible(!mail && kind != TransferKind.Http, existsLabel, existsCombo);
+            SetVisible(!mail && kind != TransferKind.Http, existsLabel, existsCombo, verifyCheck);
             // Cloud-Speicher zeigen eine Datei ohnehin erst, wenn sie vollständig da ist.
             tempNameCheck.Visible = kind == TransferKind.Folder || server || kind == TransferKind.WebDav;
             keepStructureCheck.Visible = !mail;
@@ -442,6 +500,12 @@ namespace DataSend.Pages {
                     pathBox.PlaceholderText = "leer = oberste Ebene; z. B. Berichte/{date:yyyy}";
                     cloudHintLabel.Text = "Anwendungs-ID: im Microsoft Entra Admin Center eine App registrieren und unter „Authentifizierung“ die " +
                         "öffentlichen Clientflows zulassen. Mandant: common, consumers, organizations oder die Mandanten-ID.";
+                    break;
+                case TransferKind.AzureBlob:
+                    pathLabel.Text = "Ordner im Container";
+                    pathBox.PlaceholderText = "leer = oberste Ebene; z. B. berichte/{date:yyyy}";
+                    cloudHintLabel.Text = "SAS-Token: im Azure-Portal am Container unter „Freigegebene Zugriffstoken“ erzeugen, mit den Rechten " +
+                        "Erstellen und Schreiben (zum Prüfen und Umbenennen auch Lesen und Auflisten). Das Token hat ein Ablaufdatum.";
                     break;
                 case TransferKind.GoogleDrive:
                     containerLabel.Text = "Ordner-ID";
@@ -499,11 +563,78 @@ namespace DataSend.Pages {
             }
         }
 
+        // --- Mehrere Ziele ---
+
+        private void RefreshTargetList() {
+            switchingTarget = true;
+            targetIndexCombo.Items.Clear();
+            for (int i = 0; i < targets.Count; i++) {
+                targetIndexCombo.Items.Add($"Ziel {i + 1} von {targets.Count}");
+            }
+            targetIndexCombo.SelectedIndex = currentTarget;
+            switchingTarget = false;
+            removeTargetButton.Enabled = targets.Count > 1;
+        }
+
+        /// <summary>Zeigt das Ziel mit dieser Nummer in den Feldern; das bisherige muss vorher gesichert sein.</summary>
+        private void ShowTarget(int index) {
+            currentTarget = index;
+            LoadTarget(targets[index]);
+            RefreshTargetList();
+        }
+
+        private void AddTarget() {
+            targets[currentTarget] = ReadTarget();
+            targets.Add(new TransferTarget { Kind = TransferKind.Folder });
+            ShowTarget(targets.Count - 1);
+        }
+
+        private void RemoveTarget() {
+            if (targets.Count < 2) {
+                return;
+            }
+            DialogResult answer = AppDialog.Show(this, $"Ziel {currentTarget + 1} aus dem Auftrag entfernen?", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) {
+                return;
+            }
+            targets.RemoveAt(currentTarget);
+            ShowTarget(Math.Min(currentTarget, targets.Count - 1));
+        }
+
+        private void LoadTarget(TransferTarget target) {
+            tokenId = target.TokenId.Length > 0 ? target.TokenId : Guid.NewGuid().ToString("N");
+            bool serverTarget = target.Kind == TransferKind.Ftp || target.Kind == TransferKind.Sftp;
+            hostBox.Text = serverTarget ? target.Host : string.Empty;
+            endpointBox.Text = target.Kind == TransferKind.S3 || target.Kind == TransferKind.AzureBlob ? target.Host : string.Empty;
+            regionBox.Text = target.Kind == TransferKind.OneDrive ? target.Host : target.Region;
+            containerBox.Text = target.Container;
+            ftpSecurityCombo.SelectedIndex = (int)target.FtpSecurity;
+            passiveCheck.Checked = target.FtpPassive;
+            userBox.Text = target.User;
+            passwordBox.Text = SecureSettings.Decrypt(target.PasswordEncrypted);
+            pathBox.Text = target.Path;
+            keyBox.Text = target.PrivateKeyFile;
+            fingerprintBox.Text = target.HostKeyFingerprint;
+            methodCombo.SelectedIndex = (int)target.HttpMethod;
+            fieldBox.Text = target.HttpFieldName;
+            headersBox.Text = NormalizeLineBreaks(target.HttpHeaders);
+            existsCombo.SelectedIndex = (int)target.WhenExists;
+            keepStructureCheck.Checked = target.KeepFolderStructure;
+            tempNameCheck.Checked = target.UseTempName;
+            verifyCheck.Checked = target.VerifyUpload;
+            targetCertificatesCheck.Checked = target.AcceptInvalidCertificates;
+            targetCombo.SelectedIndex = (int)target.Kind;
+            Ui.SetValue(portNumber, target.Port > 0 ? target.Port : target.Kind == TransferKind.Sftp ? 22 : 21);
+            UpdateTargetFields(suggestPort: target.Port <= 0);
+        }
+
         private TransferTarget ReadTarget() {
-            TransferTarget target = job.Target.Clone();
+            TransferTarget target = targets[currentTarget].Clone();
             target.Kind = SelectedTargetKind;
-            // Drei Zielarten nutzen das Feld "Host" je auf ihre Weise: Server, S3-Endpunkt, Mandant.
-            target.Host = target.Kind == TransferKind.S3 ? endpointBox.Text.Trim()
+            target.VerifyUpload = verifyCheck.Checked;
+            // Vier Zielarten nutzen das Feld "Host" je auf ihre Weise: Server, S3-Endpunkt, Azure-Container, Mandant.
+            target.Host = target.Kind == TransferKind.S3 || target.Kind == TransferKind.AzureBlob ? endpointBox.Text.Trim()
                 : target.Kind == TransferKind.OneDrive ? regionBox.Text.Trim()
                 : hostBox.Text.Trim();
             target.Region = target.Kind == TransferKind.S3 ? regionBox.Text.Trim() : string.Empty;
@@ -569,6 +700,14 @@ namespace DataSend.Pages {
                     if (target.Host.Length > 0 && !IsWebAddress(target.Host)) {
                         message = "Der Endpunkt muss mit https:// oder http:// beginnen – oder leer bleiben für Amazon S3.";
                         return endpointBox;
+                    }
+                    break;
+                case TransferKind.AzureBlob:
+                    try {
+                        AzureBlobTransport.Parse(target);
+                    } catch (InvalidOperationException ex) {
+                        message = ex.Message;
+                        return target.Host.Length == 0 || !target.Host.Contains("://") ? endpointBox : passwordBox;
                     }
                     break;
                 case TransferKind.Dropbox:
@@ -930,6 +1069,66 @@ namespace DataSend.Pages {
             return tab;
         }
 
+        private Panel BuildAdvancedTab() {
+            var tab = new Panel();
+            Ui.Label(tab, "Name am Ziel", LabelLeft, 4);
+            namePatternBox = Ui.TextBox(tab, FieldLeft, 0, 562);
+            namePatternBox.PlaceholderText = "leer = unverändert; z. B. {date:yyyy-MM-dd}_{name}{ext}";
+            Ui.Label(tab, "{name} = Dateiname ohne Endung, {ext} = Endung mit Punkt, {filedate} = Änderungsdatum",
+                FieldLeft, 28, 562, subtle: true);
+
+            tab.Controls.Add(new Panel { Location = new Point(0, 60), Size = new Size(TabWidth, 1), Tag = "separator" });
+
+            Ui.Label(tab, "ZIP-Passwort", LabelLeft, 78);
+            zipPasswordBox = Ui.TextBox(tab, FieldLeft, 74, 240);
+            zipPasswordBox.UseSystemPasswordChar = true;
+            Ui.Label(tab, "verschlüsselt das ZIP-Archiv (AES-256)", FieldLeft + 252, 78, subtle: true);
+
+            Ui.Label(tab, "PGP-Schlüssel", LabelLeft, 110);
+            pgpKeyBox = Ui.TextBox(tab, FieldLeft, 106, 440);
+            pgpKeyBox.PlaceholderText = "öffentlicher Schlüssel des Empfängers (.asc)";
+            var pgpBrowseButton = Ui.Button(tab, "Datei …", 110);
+            pgpBrowseButton.Size = new Size(110, 28);
+            pgpBrowseButton.Location = new Point(602, 103);
+            pgpBrowseButton.Click += (s, e) => {
+                using (var dialog = new OpenFileDialog {
+                    Title = "Öffentlicher PGP-Schlüssel", CheckFileExists = true,
+                    Filter = "PGP-Schlüssel (*.asc;*.gpg;*.pgp;*.key)|*.asc;*.gpg;*.pgp;*.key|Alle Dateien (*.*)|*.*"
+                }) {
+                    if (dialog.ShowDialog(this) == DialogResult.OK) {
+                        pgpKeyBox.Text = dialog.FileName;
+                    }
+                }
+            };
+            var pgpHint = Ui.Label(tab,
+                "Mit Schlüssel wird jede Datei (bzw. das ZIP) vor dem Versand für den Empfänger verschlüsselt und bekommt die Endung .pgp. " +
+                "Öffnen kann sie nur, wer den zugehörigen privaten Schlüssel hat.",
+                FieldLeft, 136, 562, subtle: true);
+            pgpHint.AutoEllipsis = false;
+            pgpHint.Height = 36;
+
+            tab.Controls.Add(new Panel { Location = new Point(0, 184), Size = new Size(TabWidth, 1), Tag = "separator" });
+
+            Ui.Label(tab, "Befehl vorher", LabelLeft, 202);
+            preCommandBox = Ui.TextBox(tab, FieldLeft, 198, 562);
+            preCommandBox.Font = AppTheme.MonoFont;
+            preCommandBox.PlaceholderText = @"z. B. C:\Skripte\export.cmd – scheitert er, wird nichts gesendet";
+            Ui.Label(tab, "Befehl nachher", LabelLeft, 234);
+            postCommandBox = Ui.TextBox(tab, FieldLeft, 230, 562);
+            postCommandBox.Font = AppTheme.MonoFont;
+            postCommandBox.PlaceholderText = "läuft nach einem erfolgreichen Lauf";
+            Ui.Label(tab, "Zeitlimit", LabelLeft, 266);
+            commandTimeoutNumber = Ui.Number(tab, FieldLeft, 262, 70, 5, 86400, 300);
+            Ui.Label(tab, "Sekunden je Befehl", FieldLeft + 80, 266, subtle: true);
+            var commandHint = Ui.Label(tab,
+                "Die Befehle laufen ohne Fenster über cmd.exe. Sie erfahren den Auftrag über %DATASEND_JOB%, der Befehl nachher außerdem " +
+                "%DATASEND_STATUS% und %DATASEND_FILE_COUNT%.",
+                FieldLeft, 294, 562, subtle: true);
+            commandHint.AutoEllipsis = false;
+            commandHint.Height = 36;
+            return tab;
+        }
+
         private void UpdateArchiveState() {
             bool move = afterSendCombo.SelectedIndex == (int)AfterSendAction.Move;
             archiveBox.Enabled = move;
@@ -954,33 +1153,20 @@ namespace DataSend.Pages {
             Ui.SetValue(maxFileSizeNumber, job.MaxFileSizeMb);
             emptyCombo.SelectedIndex = (int)job.WhenEmpty;
 
-            TransferTarget target = job.Target;
-            tokenId = target.TokenId.Length > 0 ? target.TokenId : Guid.NewGuid().ToString("N");
-            bool serverTarget = target.Kind == TransferKind.Ftp || target.Kind == TransferKind.Sftp;
-            hostBox.Text = serverTarget ? target.Host : string.Empty;
-            endpointBox.Text = target.Kind == TransferKind.S3 ? target.Host : string.Empty;
-            regionBox.Text = target.Kind == TransferKind.OneDrive ? target.Host : target.Region;
-            containerBox.Text = target.Container;
-            ftpSecurityCombo.SelectedIndex = (int)target.FtpSecurity;
-            passiveCheck.Checked = target.FtpPassive;
-            userBox.Text = target.User;
-            passwordBox.Text = SecureSettings.Decrypt(target.PasswordEncrypted);
-            pathBox.Text = target.Path;
-            keyBox.Text = target.PrivateKeyFile;
-            fingerprintBox.Text = target.HostKeyFingerprint;
-            methodCombo.SelectedIndex = (int)target.HttpMethod;
-            fieldBox.Text = target.HttpFieldName;
-            headersBox.Text = NormalizeLineBreaks(target.HttpHeaders);
-            existsCombo.SelectedIndex = (int)target.WhenExists;
-            keepStructureCheck.Checked = target.KeepFolderStructure;
-            tempNameCheck.Checked = target.UseTempName;
-            targetCertificatesCheck.Checked = target.AcceptInvalidCertificates;
+            detectByContentCheck.Checked = job.DetectByContent;
+
+            targets.Clear();
+            targets.Add(job.Target.Clone());
+            targets.AddRange(job.ExtraTargets.Select(t => t.Clone()));
             notifyByMailCheck.Checked = job.NotifyByMail;
-            targetCombo.SelectedIndex = (int)target.Kind;
-            if (target.Port > 0) {
-                Ui.SetValue(portNumber, target.Port);
-            }
-            UpdateTargetFields(suggestPort: target.Port <= 0);
+            ShowTarget(0);
+
+            namePatternBox.Text = job.NamePattern;
+            zipPasswordBox.Text = SecureSettings.Decrypt(job.ZipPasswordEncrypted);
+            pgpKeyBox.Text = job.PgpPublicKeyFile;
+            preCommandBox.Text = job.PreCommand;
+            postCommandBox.Text = job.PostCommand;
+            Ui.SetValue(commandTimeoutNumber, job.CommandTimeoutSeconds);
 
             toBox.Text = job.To;
             ccBox.Text = job.Cc;
@@ -1152,11 +1338,38 @@ namespace DataSend.Pages {
                 Reject(0, sourcesBox, "Bitte mindestens eine Datei, einen Ordner oder ein Muster angeben.");
                 return;
             }
-            TransferTarget target = ReadTarget();
-            bool sendsMail = target.Kind == TransferKind.Mail || notifyByMailCheck.Checked;
-            Control? incomplete = FindIncompleteTargetField(target, out string targetMessage);
-            if (incomplete != null) {
-                Reject(1, incomplete, targetMessage);
+            // Jedes Ziel prüfen; das erste unvollständige bleibt in den Feldern stehen.
+            targets[currentTarget] = ReadTarget();
+            int shown = currentTarget;
+            for (int i = 0; i < targets.Count; i++) {
+                if (i != currentTarget) {
+                    ShowTarget(i);
+                }
+                Control? incomplete = FindIncompleteTargetField(ReadTarget(), out string targetMessage);
+                if (incomplete != null) {
+                    Reject(1, incomplete, targets.Count > 1 ? $"Ziel {i + 1}: {targetMessage}" : targetMessage);
+                    return;
+                }
+            }
+            if (currentTarget != shown) {
+                ShowTarget(shown);
+            }
+            if (targets.Count(t => t.Kind == TransferKind.Mail) > 1) {
+                Reject(1, targetCombo, "Ein Auftrag kann nur ein E-Mail-Ziel haben; Empfänger und Text gibt es je Auftrag einmal.");
+                return;
+            }
+            bool mailTarget = targets.Any(t => t.Kind == TransferKind.Mail);
+            bool sendsMail = mailTarget || notifyByMailCheck.Checked;
+            if (pgpKeyBox.Text.Trim().Length > 0) {
+                try {
+                    PgpEncryption.ReadEncryptionKey(Environment.ExpandEnvironmentVariables(pgpKeyBox.Text.Trim().Trim('"')));
+                } catch (InvalidOperationException ex) {
+                    Reject(5, pgpKeyBox, ex.Message);
+                    return;
+                }
+            }
+            if (zipPasswordBox.Text.Length > 0 && !zipCheck.Checked) {
+                Reject(5, zipPasswordBox, "Das ZIP-Passwort wirkt nur, wenn im Reiter „E-Mail“ die Option „Als ZIP-Archiv senden“ eingeschaltet ist.");
                 return;
             }
             if (sendsMail && MailAddresses.Split(toBox.Text).Count == 0) {
@@ -1203,8 +1416,16 @@ namespace DataSend.Pages {
                 }
             }
 
-            job.Target = target;
-            job.NotifyByMail = target.Kind != TransferKind.Mail && notifyByMailCheck.Checked;
+            job.Target = targets[0];
+            job.ExtraTargets = targets.Skip(1).ToList();
+            job.NotifyByMail = !mailTarget && notifyByMailCheck.Checked;
+            job.DetectByContent = detectByContentCheck.Checked;
+            job.NamePattern = namePatternBox.Text.Trim();
+            job.ZipPasswordEncrypted = SecureSettings.Encrypt(zipPasswordBox.Text);
+            job.PgpPublicKeyFile = pgpKeyBox.Text.Trim();
+            job.PreCommand = preCommandBox.Text.Trim();
+            job.PostCommand = postCommandBox.Text.Trim();
+            job.CommandTimeoutSeconds = (int)commandTimeoutNumber.Value;
             job.Name = nameBox.Text.Trim();
             job.Enabled = enabledCheck.Checked;
             job.Sources = sources;

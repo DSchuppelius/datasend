@@ -21,8 +21,13 @@ namespace DataSend {
                 return 0;
             }
 
+            if (HasFlag(args, "uninstall")) {
+                return Uninstall();
+            }
+
             if (HasFlag(args, "agent")) {
-                return RunAgent(HasFlag(args, "logon"));
+                // "/service": von der Aufgabenplanung mit dem Rechner gestartet, ohne Anmeldung.
+                return RunAgent(HasFlag(args, "logon", "service"));
             }
 
             bool dryRun = HasFlag(args, "dry-run", "dryrun");
@@ -69,7 +74,8 @@ namespace DataSend {
         // Bewusst eine Benachrichtigung und kein Dialog: Ein offener Dialog hielte den Prozess am
         // Leben, und die Aufgabenplanung würde alle folgenden Läufe des Auftrags auslassen.
         private static void Notify(AppSettings settings, string text) {
-            if (!settings.NotifyOnError) {
+            // Ohne angemeldeten Benutzer gibt es keinen Infobereich, in dem die Meldung erschiene.
+            if (!settings.NotifyOnError || !Environment.UserInteractive) {
                 return;
             }
             using (var icon = new NotifyIcon { Icon = AppIcon.Load(), Text = "DataSend", Visible = true }) {
@@ -85,6 +91,29 @@ namespace DataSend {
                 }
                 icon.Visible = false;
             }
+        }
+
+        // Räumt vor der Deinstallation auf, was DataSend außerhalb seines Ordners eingerichtet hat:
+        // geplante Aufgaben, Autostart und laufende Agenten. Aufträge und Einstellungen bleiben.
+        private static int Uninstall() {
+            SchedulerService.DeleteAll();
+            AgentService.RemoveAutostart();
+
+            string? exePath = Environment.ProcessPath;
+            int own = Environment.ProcessId;
+            foreach (System.Diagnostics.Process process in System.Diagnostics.Process.GetProcessesByName("DataSend")) {
+                try {
+                    if (process.Id != own && string.Equals(process.MainModule?.FileName, exePath, StringComparison.OrdinalIgnoreCase)) {
+                        process.Kill();
+                        process.WaitForExit(5000);
+                    }
+                } catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception || ex is NotSupportedException) {
+                    // Schon beendet oder gehört einem anderen Benutzer.
+                } finally {
+                    process.Dispose();
+                }
+            }
+            return 0;
         }
 
         private static int RunAgent(bool runLogonJobs) {
@@ -136,6 +165,7 @@ namespace DataSend {
                 "  /dry-run              Mit /run: nur ermitteln, nichts senden" + Environment.NewLine +
                 "  /agent                Hintergrund-Agent (Ordnerüberwachung) starten" + Environment.NewLine +
                 "  /verbose              Ausführliches Protokoll aktivieren" + Environment.NewLine +
+                "  /uninstall            Geplante Aufgaben und Autostart entfernen" + Environment.NewLine +
                 "  /help, /?             Diese Hilfe anzeigen";
 
             UI.AppDialog.Show(text, "DataSend – Hilfe", MessageBoxButtons.OK, MessageBoxIcon.Information);

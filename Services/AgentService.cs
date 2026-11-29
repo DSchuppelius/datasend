@@ -9,7 +9,17 @@ namespace DataSend.Services {
     /// (HKCU\...\Run) – das geht ohne Administratorrechte.
     /// </summary>
     public static class AgentService {
-        public const string MutexName = @"Local\DataSend.Agent";
+        /// <summary>
+        /// Über alle Sitzungen hinweg eindeutig je Benutzer: Der Agent kann ohne Anmeldung laufen
+        /// (Sitzung 0), und die Oberfläche in der Sitzung des Benutzers muss ihn trotzdem sehen.
+        /// </summary>
+        public static readonly string MutexName = @"Global\DataSend.Agent." + UserSid();
+
+        private static string UserSid() {
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent()) {
+                return identity.User?.Value ?? Environment.UserName;
+            }
+        }
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValue = "DataSend Agent";
 
@@ -28,6 +38,17 @@ namespace DataSend.Services {
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Nimmt Autostart und Agenten-Aufgabe zurück – für die Deinstallation.</summary>
+        public static void RemoveAutostart() {
+            try {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey)) {
+                    key.DeleteValue(RunValue, false);
+                }
+            } catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is IOException) {
+                Logger.Error(ex, "AgentService.RemoveAutostart");
+            }
         }
 
         public static bool IsAutostartRegistered() {
@@ -49,16 +70,27 @@ namespace DataSend.Services {
             bool needed = NeedsAgent(jobs);
             string exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule!.FileName;
 
+            bool withoutLogon = AppSettingsStore.Current.RunWithoutLogon;
+
             try {
                 // Eine umgelenkte Ablage (Tests) darf den echten Autostart nicht verändern.
                 if (!AppPaths.IsOverridden) {
                     using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey)) {
-                        if (needed) {
+                        // Ohne Anmeldung startet eine Aufgabe den Agenten mit dem Rechner; der Autostart entfällt dann.
+                        if (needed && !withoutLogon) {
                             key.SetValue(RunValue, $"\"{exePath}\" /agent /logon");
                         } else {
                             key.DeleteValue(RunValue, false);
                         }
                     }
+                    if (withoutLogon) {
+                        // Läuft der Agent schon (etwa aus der Sitzung), reicht die Aufgabe für den nächsten Start.
+                        if (needed && IsRunning() && SchedulerService.IsAgentTaskRegistered() && string.IsNullOrEmpty(SchedulerService.WindowsPassword)) {
+                            return true;
+                        }
+                        return SchedulerService.SyncAgentTask(needed, out message);
+                    }
+                    SchedulerService.SyncAgentTask(false, out _);
                 }
 
                 bool watching = jobs.Any(j => j.Enabled && j.Schedule.Kind == ScheduleKind.Watch);
