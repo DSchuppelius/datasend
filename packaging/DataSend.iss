@@ -1,4 +1,4 @@
-; Installer für DataSend (Inno Setup). Aufruf über packaging\build-package.ps1 -Installer,
+﻿; Installer für DataSend (Inno Setup). Aufruf über packaging\build-package.ps1 -Installer,
 ; das Skript übergibt Version und Build-Ausgabe.
 ;
 ; Der Installer legt bewusst keine geplanten Aufgaben und keinen Autostart an: Beides richtet

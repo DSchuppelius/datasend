@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Baut DataSend und erzeugt daraus die verteilbaren Pakete.
 
