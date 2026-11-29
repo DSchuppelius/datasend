@@ -21,6 +21,9 @@ namespace DataSend.Pages {
         private readonly ThemedComboBox themeCombo;
         private readonly ThemedCheckBox verboseCheck;
         private readonly ThemedCheckBox notifyCheck;
+        private static readonly string[] LanguageValues = { "System", "de", "en" };
+        private readonly ThemedComboBox languageCombo;
+        private string loadedLanguage = "System";
         private readonly ThemedCheckBox updateCheck;
         private readonly ThemedCheckBox withoutLogonCheck;
         private readonly ThemedComboBox authCombo;
@@ -121,6 +124,9 @@ namespace DataSend.Pages {
             verboseCheck = Ui.Check(generalCard, "Ausführliches Protokoll schreiben", 330, 47);
             updateCheck = Ui.Check(generalCard, "Nach Updates suchen", 600, 47);
             notifyCheck = Ui.Check(generalCard, "Meldung anzeigen, wenn ein automatischer Lauf scheitert", 130, 79);
+            Ui.Label(generalCard, "Sprache", 560, 82);
+            // Die Sprachen stehen in ihrer eigenen Sprache da, damit man sie in jeder Einstellung wiederfindet.
+            languageCombo = Ui.Combo(generalCard, 630, 76, 152, "Wie Windows", "Deutsch", "English");
             withoutLogonCheck = Ui.Check(generalCard, "Aufträge auch ausführen, wenn niemand angemeldet ist (braucht das Windows-Kennwort)", 130, 111);
             Controls.Add(generalCard);
 
@@ -140,8 +146,8 @@ namespace DataSend.Pages {
             var dataButton = Ui.Button(actions, "Datenordner", 124, ButtonKind.Secondary, IconKind.Folder);
             var backupButton = Ui.Button(actions, "Sicherung …", 116);
             var backupMenu = new ContextMenuStrip();
-            backupMenu.Items.Add("Sicherung erstellen …", null, (s, e) => CreateBackup());
-            backupMenu.Items.Add("Sicherung einspielen …", null, (s, e) => RestoreBackup());
+            backupMenu.Items.Add(L.T("Sicherung erstellen …"), null, (s, e) => CreateBackup());
+            backupMenu.Items.Add(L.T("Sicherung einspielen …"), null, (s, e) => RestoreBackup());
             backupButton.Click += (s, e) => backupMenu.Show(backupButton, new Point(0, -backupMenu.Height));
             saveButton.Click += (s, e) => Save();
             testConnectionButton.Click += (s, e) => TestConnection();
@@ -176,6 +182,8 @@ namespace DataSend.Pages {
             fromNameBox.Text = settings.FromName;
             errorAddressBox.Text = settings.ErrorNotifyAddress;
             themeCombo.SelectedIndex = Math.Max(0, Array.FindIndex(ThemeValues, v => v.Equals(settings.ThemeOverride, StringComparison.OrdinalIgnoreCase)));
+            languageCombo.SelectedIndex = Math.Max(0, Array.FindIndex(LanguageValues, v => v.Equals(settings.Language, StringComparison.OrdinalIgnoreCase)));
+            loadedLanguage = LanguageValues[languageCombo.SelectedIndex];
             verboseCheck.Checked = settings.VerboseLogging;
             notifyCheck.Checked = settings.NotifyOnError;
 
@@ -227,6 +235,7 @@ namespace DataSend.Pages {
                 FromName = fromNameBox.Text.Trim(),
                 ErrorNotifyAddress = errorAddressBox.Text.Trim(),
                 ThemeOverride = ThemeValues[Math.Max(0, themeCombo.SelectedIndex)],
+                Language = LanguageValues[Math.Max(0, languageCombo.SelectedIndex)],
                 VerboseLogging = verboseCheck.Checked,
                 NotifyOnError = notifyCheck.Checked
             };
@@ -391,8 +400,8 @@ namespace DataSend.Pages {
                 return;
             }
             using (var dialog = new SaveFileDialog {
-                Title = "Sicherung erstellen",
-                Filter = "DataSend-Sicherung (*.dsbackup)|*.dsbackup",
+                Title = L.T("Sicherung erstellen"),
+                Filter = L.T("DataSend-Sicherung (*.dsbackup)|*.dsbackup"),
                 FileName = $"DataSend-Sicherung-{DateTime.Now:yyyy-MM-dd}.dsbackup"
             }) {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) {
@@ -410,8 +419,8 @@ namespace DataSend.Pages {
         private async void RestoreBackup() {
             string file;
             using (var dialog = new OpenFileDialog {
-                Title = "Sicherung einspielen",
-                Filter = "DataSend-Sicherung (*.dsbackup)|*.dsbackup|Alle Dateien (*.*)|*.*"
+                Title = L.T("Sicherung einspielen"),
+                Filter = L.T("DataSend-Sicherung (*.dsbackup)|*.dsbackup|Alle Dateien (*.*)|*.*")
             }) {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) {
                     return;
@@ -500,7 +509,11 @@ namespace DataSend.Pages {
 
             Logger.MinimumLevel = settings.VerboseLogging ? LogLevel.Info : LogLevel.Warn;
             loadedSnapshot = Snapshot();
-            statusLabel.Text = $"Gespeichert um {DateTime.Now:HH:mm:ss}.";
+            // Die Oberfläche ist beim Start in einer Sprache aufgebaut worden; gewechselt wird beim nächsten.
+            statusLabel.Text = settings.Language == loadedLanguage
+                ? $"Gespeichert um {DateTime.Now:HH:mm:ss}."
+                : $"Gespeichert um {DateTime.Now:HH:mm:ss}. Die Sprache wechselt beim nächsten Start.";
+            loadedLanguage = settings.Language;
             Saved?.Invoke(this, EventArgs.Empty);
 
             if (settings.RunWithoutLogon != loadedWithoutLogon) {

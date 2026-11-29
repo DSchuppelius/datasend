@@ -180,7 +180,7 @@ namespace DataSend.Pages {
             foreach (RunHistoryEntry entry in history.Take(50)) {
                 var item = new ListViewItem(entry.StartTime.ToString("dd.MM.yyyy HH:mm")) {
                     Tag = StatusMap.For(entry.Status),
-                    ToolTipText = entry.Message
+                    ToolTipText = L.T(entry.Message)
                 };
                 item.SubItems.Add(entry.JobName);
                 item.SubItems.Add(entry.Message);

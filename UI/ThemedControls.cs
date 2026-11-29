@@ -105,7 +105,7 @@ namespace DataSend.UI {
 
             // Transparente Kind-Labels lassen die Karte verschoben neu zeichnen – die
             // Transformation muss erhalten bleiben, sonst erscheint der Titel in ihnen.
-            TextRenderer.DrawText(e.Graphics, title, AppTheme.CardTitleFont, new Point(20, 12), AppTheme.Text,
+            TextRenderer.DrawText(e.Graphics, Services.L.T(title), AppTheme.CardTitleFont, new Point(20, 12), AppTheme.Text,
                 TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
         }
     }
@@ -163,8 +163,8 @@ namespace DataSend.UI {
 
             const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             int width = Math.Max(0, Width - left);
-            TextRenderer.DrawText(g, caption, AppTheme.StatCaptionFont, new Rectangle(left, 0, width, 18), AppTheme.SubtleText, flags);
-            TextRenderer.DrawText(g, value, AppTheme.StatValueFont, new Rectangle(left, 17, width, 28), AppTheme.Text, flags);
+            TextRenderer.DrawText(g, Services.L.T(caption), AppTheme.StatCaptionFont, new Rectangle(left, 0, width, 18), AppTheme.SubtleText, flags);
+            TextRenderer.DrawText(g, Services.L.T(value), AppTheme.StatValueFont, new Rectangle(left, 17, width, 28), AppTheme.Text, flags);
         }
     }
 
@@ -334,7 +334,7 @@ namespace DataSend.UI {
             Color color = AppTheme.ToneColor(tone);
             const int iconSize = 18;
             Icons.Draw(g, icon, new RectangleF(0f, (Height - iconSize) / 2f, iconSize, iconSize), color);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(iconSize + 8, 0, Math.Max(0, Width - iconSize - 8), Height), color,
+            TextRenderer.DrawText(g, Services.L.T(Text), Font, new Rectangle(iconSize + 8, 0, Math.Max(0, Width - iconSize - 8), Height), color,
                 TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
         }
     }

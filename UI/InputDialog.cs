@@ -4,6 +4,9 @@ namespace DataSend.UI {
         private readonly ThemedTextBox inputBox;
 
         private InputDialog(string title, string prompt, bool password) {
+            // Vor dem Aufbau übersetzen: Die Höhe des Fensters richtet sich nach dem Text.
+            title = Services.L.T(title);
+            prompt = Services.L.T(prompt);
             Text = title;
             CaptionSubtitle = title;
             EnableMinimizeButton = false;
@@ -39,7 +42,7 @@ namespace DataSend.UI {
                 Size = new Size(110, 32)
             };
             var cancelButton = new ThemedButton {
-                Text = "Abbrechen",
+                Text = Services.L.T("Abbrechen"),
                 DialogResult = DialogResult.Cancel,
                 Location = new Point(width - gutter - 110, inputBox.Bottom + 22),
                 Size = new Size(110, 32)

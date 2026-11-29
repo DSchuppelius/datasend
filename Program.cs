@@ -15,6 +15,7 @@ namespace DataSend {
             AppSettings settings = AppSettingsStore.Current;
             bool verbose = settings.VerboseLogging || HasFlag(args, "verbose");
             Logger.MinimumLevel = verbose ? LogLevel.Info : LogLevel.Warn;
+            L.Initialize(settings.Language);
 
             if (HasFlag(args, "help", "?")) {
                 ShowUsage();
@@ -79,8 +80,9 @@ namespace DataSend {
                 return;
             }
             using (var icon = new NotifyIcon { Icon = AppIcon.Load(), Text = "DataSend", Visible = true }) {
+                text = L.T(text);
                 string message = text.Length <= 250 ? text : text.Substring(0, 249) + "…";
-                icon.ShowBalloonTip(10000, "DataSend – Versand fehlgeschlagen", message, ToolTipIcon.Error);
+                icon.ShowBalloonTip(10000, L.T("DataSend – Versand fehlgeschlagen"), message, ToolTipIcon.Error);
 
                 // Windows braucht einen Moment, um die Meldung zu übernehmen; danach bleibt sie
                 // im Benachrichtigungscenter, auch wenn der Prozess beendet ist.

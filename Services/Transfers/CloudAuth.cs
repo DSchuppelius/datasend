@@ -293,7 +293,7 @@ namespace DataSend.Services.Transfers {
                     : "Die Anmeldung ist abgeschlossen. Sie können dieses Fenster schließen und zu DataSend zurückkehren.";
                 byte[] page = Encoding.UTF8.GetBytes(
                     $"<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>DataSend</title></head>" +
-                    $"<body style=\"font-family:Segoe UI,sans-serif;margin:3em\"><h2>DataSend</h2><p>{text}</p></body></html>");
+                    $"<body style=\"font-family:Segoe UI,sans-serif;margin:3em\"><h2>DataSend</h2><p>{L.T(text)}</p></body></html>");
                 try {
                     context.Response.StatusCode = ours ? 200 : 404;
                     context.Response.ContentType = "text/html; charset=utf-8";

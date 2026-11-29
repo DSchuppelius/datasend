@@ -1,0 +1,717 @@
+# English texts for the DataSend user interface.
+# One entry per line: German text ==> English text. <br> stands for a line break.
+# Placeholders like {0} match any text; what they contain is translated in turn.
+# Lines starting with # are comments. Texts without an entry stay German.
+
+# --- Main window ---
+Dateien zeitgesteuert versenden und übertragen ==> Send and transfer files on a schedule
+Version {0} ist verfügbar ==> Version {0} is available
+Lässt sich nicht öffnen: {0} ==> Cannot be opened: {0}
+Fehler ==> Error
+Übersicht ==> Overview
+Aufträge ==> Jobs
+Protokoll ==> History
+Einstellungen ==> Settings
+Es wird gerade gesendet. Wirklich schließen? Der laufende Versand wird abgebrochen. ==> A job is being sent right now. Really close? The running transfer will be cancelled.
+
+# --- Dialog buttons ---
+OK ==> OK
+Ja ==> Yes
+Nein ==> No
+Abbrechen ==> Cancel
+Wiederholen ==> Retry
+Ignorieren ==> Ignore
+Speichern ==> Save
+
+# --- Overview ---
+Gesendet ==> Sent
+Gesendet, mit Hinweisen ==> Sent, with notes
+Übersprungen ==> Skipped
+Kein aktiver Auftrag ==> No active job
+Nächster Versand ==> Next run
+Letzter Versand ==> Last run
+Gesendet in 30 Tagen ==> Sent in 30 days
+Anstehende Sendungen ==> Upcoming runs
+Letzte Aktivität ==> Recent activity
+1 aktiver Auftrag ==> 1 active job
+{0} aktive Aufträge ==> {0} active jobs
+Als Nächstes: {0} – {1} ==> Next: {0} – {1}
+Ein Ordner wird überwacht. ==> One folder is being watched.
+{0} Aufträge überwachen Ordner. ==> {0} jobs are watching folders.
+Kein Versand geplant. ==> Nothing scheduled.
+1 Datei ==> 1 file
+{0} Dateien ==> {0} files
+Der Postausgangsserver ist noch nicht eingerichtet – hier klicken, um die Einstellungen zu öffnen. ==> The outgoing mail server is not set up yet – click here to open the settings.
+Noch kein Auftrag angelegt – hier klicken, um den ersten anzulegen. ==> No job yet – click here to create the first one.
+Die Ordnerüberwachung läuft nicht – hier klicken, um sie zu starten. ==> The folder watch is not running – click here to start it.
+Letzter Lauf fehlgeschlagen – {0}: {1} ==> Last run failed – {0}: {1}
+Für einen Auftrag fehlt die Aufgabe in der Windows-Aufgabenplanung – Auftrag öffnen und speichern. ==> One job has no task in Windows Task Scheduler – open the job and save it.
+Für {0} Aufträge fehlt die Aufgabe in der Windows-Aufgabenplanung – Aufträge öffnen und speichern. ==> {0} jobs have no task in Windows Task Scheduler – open the jobs and save them.
+Die Ordnerüberwachung ließ sich nicht starten: {0} ==> The folder watch could not be started: {0}
+Auftrag ==> Job
+Zeitplan ==> Schedule
+Nächster Lauf ==> Next run
+Letzter Lauf ==> Last run
+Zeit ==> Time
+Ergebnis ==> Result
+bei Änderung ==> on change
+bei Anmeldung ==> at sign-in
+inaktiv ==> inactive
+Inaktiv ==> Inactive
+Aktiv ==> Active
+
+# --- Jobs page ---
+Welche Dateien wann wohin gehen. ==> Which files go where, and when.
+Exportieren … ==> Export …
+Importieren … ==> Import …
+Gesendet … ==> Sent …
+Alles erneut senden (Merkliste leeren) ==> Send everything again (clear the sent list)
+Vorhandene Dateien als gesendet vermerken ==> Mark existing files as sent
+Ziel ==> Target
+Jetzt senden ==> Send now
+Vorschau ==> Preview
+Neu ==> New
+Bearbeiten ==> Edit
+Duplizieren ==> Duplicate
+Löschen ==> Delete
+Die Aufgabe in der Windows-Aufgabenplanung fehlt. Auftrag öffnen und speichern legt sie neu an. ==> The task in Windows Task Scheduler is missing. Open the job and save it to create the task again.
+Letzter Lauf fehlgeschlagen: {0} ==> Last run failed: {0}
+Die Merkliste von „{0}“ leeren?<br><br>Der Auftrag kennt {1} gesendete Datei(en). Danach gelten alle wieder als neu und gehen beim nächsten Lauf noch einmal raus. ==> Clear the sent list of “{0}”?<br><br>The job knows {1} sent file(s). Afterwards all of them count as new and will be sent again on the next run.
+Alles erneut senden ==> Send everything again
+Merkliste von „{0}“ geleert. ==> Sent list of “{0}” cleared.
+Alle Dateien, die jetzt in den Quellen von „{0}“ liegen, als gesendet vermerken?<br><br>Gesendet wird dabei nichts. Der Auftrag überspringt sie künftig, wenn er nur Ungesendetes sendet. ==> Mark all files currently in the sources of “{0}” as sent?<br><br>Nothing is sent. The job will skip them from now on when it only sends unsent files.
+Als gesendet vermerken ==> Mark as sent
+Dateien werden vermerkt … ==> Marking files …
+{0} Datei(en) als gesendet vermerkt. ==> {0} file(s) marked as sent.
+Windows-Kennwort ==> Windows password
+Damit Aufträge auch ohne Anmeldung laufen, braucht die Aufgabenplanung das Windows-Kennwort von {0}. DataSend speichert es nicht; Windows verwahrt es bei der Aufgabe. ==> To run jobs when nobody is signed in, Task Scheduler needs the Windows password of {0}. DataSend does not store it; Windows keeps it with the task.
+Der Auftrag konnte nicht gespeichert werden. Näheres steht im Protokoll. ==> The job could not be saved. See the log for details.
+Zeitplan wird eingerichtet … ==> Setting up the schedule …
+Der Auftrag ist gespeichert, aber:<br><br>{0} ==> The job has been saved, but:<br><br>{0}
+Auftrag „{0}“ löschen?<br><br>Der Zeitplan wird entfernt. Dateien und der Verlauf bleiben erhalten. ==> Delete job “{0}”?<br><br>The schedule will be removed. Files and the history are kept.
+Auftrag löschen ==> Delete job
+Der Auftrag konnte nicht gelöscht werden. ==> The job could not be deleted.
+Auftrag „{0}“ jetzt ausführen?<br><br>Ziel: {1} ==> Run job “{0}” now?<br><br>Target: {1}
+Vorschau wird erstellt … ==> Creating the preview …
+Versand läuft … ==> Sending …
+Vorschau – {0} ==> Preview – {0}
+Diese Dateien würden gesendet: ==> These files would be sent:
+Dateien: ==> Files:
+… und {0} weitere ==> … and {0} more
+Im Einzelnen: ==> In detail:
+Hinweise: ==> Notes:
+Aufträge exportieren ==> Export jobs
+DataSend-Aufträge (*.json)|*.json ==> DataSend jobs (*.json)|*.json
+{0} Aufträge exportiert nach {1} ==> {0} jobs exported to {1}
+Aufträge importieren ==> Import jobs
+DataSend-Aufträge (*.json)|*.json|Alle Dateien (*.*)|*.* ==> DataSend jobs (*.json)|*.json|All files (*.*)|*.*
+{0} Aufträge importiert. Sie sind zunächst inaktiv – bitte prüfen und im Auftrag „Aktiv“ einschalten. ==> {0} jobs imported. They are inactive for now – please check them and switch on “Active” in the job.
+Import fehlgeschlagen: {0} ==> Import failed: {0}
+Export fehlgeschlagen: {0} ==> Export failed: {0}
+Die Aufgabe in der Windows-Aufgabenplanung konnte nicht angelegt werden: {0} ==> The task in Windows Task Scheduler could not be created: {0}
+Der Hintergrund-Agent konnte nicht eingerichtet werden: {0} ==> The background agent could not be set up: {0}
+Hintergrund-Agent: {0} ==> Background agent: {0}
+
+# --- History page ---
+Was wann wohin gesendet wurde. ==> What was sent where, and when.
+Alle Läufe ==> All runs
+Fehler und Hinweise ==> Errors and notes
+Dateien ==> Files
+Größe ==> Size
+Details ==> Details
+Protokollordner öffnen ==> Open log folder
+Als CSV exportieren … ==> Export as CSV …
+Verlauf leeren ==> Clear history
+Noch keine Läufe. ==> No runs yet.
+Einen Lauf auswählen, um Dateien und Hinweise zu sehen. ==> Select a run to see its files and notes.
+Ergebnis:   {0} – {1} ==> Result:     {0} – {1}
+Auftrag:    {0} ==> Job:        {0}
+Zeit:       {0} ({1} s, automatisch) ==> Time:       {0} ({1} s, automatic)
+Zeit:       {0} ({1} s, von Hand) ==> Time:       {0} ({1} s, manual)
+Ziel:       {0} ==> Target:     {0}
+E-Mails:    {0} ==> Emails:     {0}
+Dateien ({0}, {1}): ==> Files ({0}, {1}):
+Der Protokollordner lässt sich nicht öffnen: {0} ==> The log folder cannot be opened: {0}
+Verlauf exportieren ==> Export history
+CSV-Datei (*.csv)|*.csv ==> CSV file (*.csv)|*.csv
+Den gesamten Verlauf löschen?<br><br>Welche Dateien schon gesendet wurden, merkt sich DataSend weiterhin. ==> Delete the entire history?<br><br>DataSend still remembers which files have already been sent.
+
+# --- Job dialog: frame ---
+Neuer Auftrag ==> New job
+Auftrag bearbeiten ==> Edit job
+Name ==> Name
+E-Mail ==> Email
+Nachbereitung ==> Afterwards
+Erweitert ==> Advanced
+
+# --- Job dialog: files ---
+Quellen – je Zeile eine Datei, ein Ordner oder ein Muster wie C:\Berichte\*.pdf ==> Sources – one file, folder or pattern like C:\Reports\*.pdf per line
+Datei … ==> File …
+Ordner … ==> Folder …
+Unterordner einbeziehen ==> Include subfolders
+Dateien auslassen, die gerade in Benutzung sind ==> Skip files that are in use
+Ausschließen ==> Exclude
+z. B. *.tmp; ~$* ==> e.g. *.tmp; ~$*
+Name passt auf ==> Name matches
+nicht auf ==> but not
+Regex, z. B. ^Rechnung_\d{6}\.pdf$ ==> regex, e.g. ^Invoice_\d{6}\.pdf$
+Regex, z. B. _Entwurf|_alt ==> regex, e.g. _draft|_old
+Auswahl ==> Selection
+Alle gefundenen Dateien ==> All files found
+Seit dem letzten Versand geänderte Dateien ==> Files changed since the last run
+Noch nicht gesendete Dateien ==> Files not sent yet
+auch am Inhalt erkennen ==> also detect by content
+Nur die neuesten ==> Only the newest
+Dateien (0 = alle) ==> files (0 = all)
+Mindestalter ==> Minimum age
+Minuten – jüngere Dateien werden vielleicht noch geschrieben ==> minutes – newer files may still be written
+Höchstalter ==> Maximum age
+Tage (0 = egal) ==> days (0 = any)
+Größte Datei ==> Largest file
+MB (0 = egal); größere werden ausgelassen ==> MB (0 = any); larger files are skipped
+Wenn nichts da ist ==> If there is nothing
+Nichts senden ==> Send nothing
+E-Mail ohne Anhang senden ==> Send email without attachment
+Als Fehler melden ==> Report as error
+Dateien hinzufügen ==> Add files
+Ordner hinzufügen ==> Add folder
+
+# --- Job dialog: target ---
+Übertragen per ==> Transfer by
+Ordner oder Netzwerkfreigabe ==> Folder or network share
+WebDAV (Nextcloud, ownCloud, SharePoint) ==> WebDAV (Nextcloud, ownCloud, SharePoint)
+HTTP-Upload ==> HTTP upload
+Amazon S3 und kompatible Speicher ==> Amazon S3 and compatible storage
+Ziel {0} von {1} ==> Target {0} of {1}
+Ziel 1 ==> Target 1
+Die Dateien gehen als Anhang raus. Empfänger, Betreff und Text stehen im Reiter „E-Mail“, der Server in den Einstellungen. ==> The files are sent as attachments. Recipients, subject and text are on the “Email” tab, the server is in the settings.
+Server ==> Server
+Port ==> Port
+Unverschlüsselt ==> Unencrypted
+TLS (explizit) ==> TLS (explicit)
+TLS (implizit) ==> TLS (implicit)
+Benutzer ==> User
+Passwort ==> Password
+Zielordner ==> Target folder
+Schlüsseldatei ==> Key file
+leer = Anmeldung mit Passwort ==> empty = sign in with password
+Methode ==> Method
+POST (Formular-Upload) ==> POST (form upload)
+PUT an Adresse/Dateiname ==> PUT to address/file name
+Feldname ==> Field name
+Passiver Modus (üblich hinter Routern und Firewalls) ==> Passive mode (usual behind routers and firewalls)
+Fingerabdruck ==> Fingerprint
+SHA256:… (leer = jeden Server annehmen) ==> SHA256:… (empty = accept any server)
+Kopfzeilen ==> Headers
+Name: Wert ==> Name: value
+Schon vorhanden ==> If it exists
+Überschreiben ==> Overwrite
+Unter neuem Namen ablegen ==> Store under a new name
+Auslassen ==> Skip
+Nach dem Hochladen prüfen ==> Verify after upload
+Unterordner der Quelle am Ziel nachbilden ==> Recreate the source's subfolders at the target
+Erst als „.part“ hochladen, dann umbenennen (keine halben Dateien am Ziel) ==> Upload as “.part” first, then rename (no half files at the target)
+Auch ungültige Zertifikate annehmen (interne Server) ==> Also accept invalid certificates (internal servers)
+Danach eine E-Mail senden – Empfänger und Text im Reiter „E-Mail“ ==> Send an email afterwards – recipients and text on the “Email” tab
+Verbindung testen ==> Test connection
+Bucket ==> Bucket
+Region ==> Region
+z. B. eu-central-1 ==> e.g. eu-central-1
+Endpunkt ==> Endpoint
+leer = Amazon S3; sonst z. B. https://s3.eu-central-1.wasabisys.com ==> empty = Amazon S3; otherwise e.g. https://s3.eu-central-1.wasabisys.com
+Anmelden … ==> Sign in …
+Neu anmelden … ==> Sign in again …
+Geheimnis ==> Secret
+SAS-Token ==> SAS token
+Passphrase ==> Passphrase
+nur für Freigaben mit eigener Anmeldung ==> only for shares with their own sign-in
+Container ==> Container
+https://konto.blob.core.windows.net/container – oder die ganze SAS-URL ==> https://account.blob.core.windows.net/container – or the whole SAS URL
+z. B. \\server\freigabe\Eingang oder D:\Ablage\{date:yyyy-MM} ==> e.g. \\server\share\Inbox or D:\Archive\{date:yyyy-MM}
+Adresse (URL) ==> Address (URL)
+z. B. https://cloud.example.org/remote.php/dav/files/name/Ordner ==> e.g. https://cloud.example.org/remote.php/dav/files/name/Folder
+z. B. https://example.org/upload ==> e.g. https://example.org/upload
+Zugriffsschlüssel ==> Access key
+Ordner im Bucket ==> Folder in the bucket
+leer = oberste Ebene; z. B. berichte/{date:yyyy} ==> empty = top level; e.g. reports/{date:yyyy}
+App-Schlüssel ==> App key
+Ordner in Dropbox ==> Folder in Dropbox
+leer = oberste Ebene; z. B. /Berichte/{date:yyyy} ==> empty = top level; e.g. /Reports/{date:yyyy}
+App-Schlüssel: unter dropbox.com/developers/apps eine App anlegen (Scoped access) und ihr die Berechtigungen files.content.write und files.metadata.read geben. Danach hier anmelden. ==> App key: create an app at dropbox.com/developers/apps (scoped access) and give it the permissions files.content.write and files.metadata.read. Then sign in here.
+Laufwerk-ID ==> Drive ID
+leer = eigenes OneDrive ==> empty = your own OneDrive
+Mandant ==> Tenant
+Anwendungs-ID ==> Application ID
+Ordner in OneDrive ==> Folder in OneDrive
+leer = oberste Ebene; z. B. Berichte/{date:yyyy} ==> empty = top level; e.g. Reports/{date:yyyy}
+Anwendungs-ID: im Microsoft Entra Admin Center eine App registrieren und unter „Authentifizierung“ die öffentlichen Clientflows zulassen. Mandant: common, consumers, organizations oder die Mandanten-ID. ==> Application ID: register an app in the Microsoft Entra admin center and allow public client flows under “Authentication”. Tenant: common, consumers, organizations or the tenant ID.
+Ordner im Container ==> Folder in the container
+SAS-Token: im Azure-Portal am Container unter „Freigegebene Zugriffstoken“ erzeugen, mit den Rechten Erstellen und Schreiben (zum Prüfen und Umbenennen auch Lesen und Auflisten). Das Token hat ein Ablaufdatum. ==> SAS token: generate it in the Azure portal on the container under “Shared access tokens”, with the permissions Create and Write (plus Read and List for verifying and renaming). The token has an expiry date.
+Ordner-ID ==> Folder ID
+leer = Meine Ablage ==> empty = My Drive
+Client-ID ==> Client ID
+Ordner in Drive ==> Folder in Drive
+leer = direkt in den Ordner oben; z. B. Berichte/{date:yyyy} ==> empty = directly into the folder above; e.g. Reports/{date:yyyy}
+Client-ID und Geheimnis: in der Google Cloud Console die Drive-API einschalten und einen OAuth-Client vom Typ „Desktop-App“ anlegen. Ordner-ID: aus der Adresse des Ordners (…/folders/ID) oder die ID einer geteilten Ablage. ==> Client ID and secret: enable the Drive API in the Google Cloud Console and create an OAuth client of type “Desktop app”. Folder ID: from the folder's address (…/folders/ID) or the ID of a shared drive.
+Ordner am Server ==> Folder on the server
+z. B. /upload – ohne / ab dem Startordner ==> e.g. /upload – without / relative to the home folder
+z. B. /upload ==> e.g. /upload
+Angemeldet. ==> Signed in.
+Noch nicht angemeldet. ==> Not signed in yet.
+Ziel {0} aus dem Auftrag entfernen? ==> Remove target {0} from the job?
+Bitte den Zielordner angeben. ==> Please enter the target folder.
+Bitte den Server angeben. ==> Please enter the server.
+Für SFTP wird ein Benutzername gebraucht. ==> SFTP needs a user name.
+Bitte eine Adresse angeben, die mit https:// oder http:// beginnt. ==> Please enter an address that starts with https:// or http://.
+Bitte den Bucket angeben. ==> Please enter the bucket.
+Bitte den Zugriffsschlüssel angeben. ==> Please enter the access key.
+Der Endpunkt muss mit https:// oder http:// beginnen – oder leer bleiben für Amazon S3. ==> The endpoint must start with https:// or http:// – or stay empty for Amazon S3.
+Bitte den App-Schlüssel angeben. ==> Please enter the app key.
+Bitte die Anwendungs-ID angeben. ==> Please enter the application ID.
+Bitte die Client-ID angeben. ==> Please enter the client ID.
+Bitte zuerst über „Anmelden …“ den Zugriff erlauben. ==> Please allow access via “Sign in …” first.
+Bitte zuerst den App-Schlüssel eintragen. ==> Please enter the app key first.
+Bitte zuerst die Anwendungs-ID eintragen. ==> Please enter the application ID first.
+Bitte zuerst die Client-ID eintragen. ==> Please enter the client ID first.
+Ziel {0}: {1} ==> Target {0}: {1}
+Warte auf die Anmeldung im Browser … ==> Waiting for the sign-in in the browser …
+Dropbox-Anmeldung ==> Dropbox sign-in
+Im Browser hat sich Dropbox geöffnet. Dort den Zugriff erlauben und den angezeigten Code hier einfügen: ==> Dropbox has opened in the browser. Allow access there and paste the code shown here:
+Anmeldung wird abgeschlossen … ==> Completing the sign-in …
+Anmeldung wird vorbereitet … ==> Preparing the sign-in …
+Im Browser hat sich die Microsoft-Anmeldung geöffnet. Dort diesen Code eingeben – er liegt schon in der Zwischenablage:<br><br>{0}<br><br>Nach der Anmeldung im Browser hier auf OK klicken. ==> The Microsoft sign-in has opened in the browser. Enter this code there – it is already on the clipboard:<br><br>{0}<br><br>After signing in in the browser, click OK here.
+OneDrive-Anmeldung ==> OneDrive sign-in
+Die Anmeldung im Browser wurde nicht rechtzeitig abgeschlossen. ==> The sign-in in the browser was not completed in time.
+Die Anmeldung hat nicht geklappt:<br><br>{0} ==> The sign-in did not work:<br><br>{0}
+Der Browser ließ sich nicht öffnen. Bitte diese Adresse von Hand aufrufen:<br><br>{0} ==> The browser could not be opened. Please open this address manually:<br><br>{0}
+Verbindung wird geprüft … ==> Checking the connection …
+Verbindung steht. ==> Connected.
+Verbindung steht. Der Server weist sich mit diesem Schlüssel aus:<br><br>{0}<br><br>Diesen Fingerabdruck hinterlegen? Künftige Läufe brechen dann ab, wenn sich ein anderer Server meldet. ==> Connected. The server identifies itself with this key:<br><br>{0}<br><br>Store this fingerprint? Future runs will then stop if a different server answers.
+Verbindung steht, die Anmeldung war erfolgreich. ==> Connected, the sign-in was successful.
+Fehlgeschlagen. ==> Failed.
+Zeitlimit überschritten – der Server antwortet nicht. ==> Timed out – the server is not responding.
+Das hat nicht geklappt:<br><br>{0} ==> That did not work:<br><br>{0}
+Private Schlüsseldatei ==> Private key file
+
+# --- Job dialog: email ---
+An ==> To
+Cc ==> Cc
+Bcc ==> Bcc
+Mehrere Adressen mit Semikolon trennen ==> Separate several addresses with semicolons
+Antwort an ==> Reply to
+Priorität ==> Priority
+Normal ==> Normal
+Hoch ==> High
+Niedrig ==> Low
+Betreff ==> Subject
+Text ==> Text
+Platzhalter … ==> Placeholders …
+Text ist HTML ==> Text is HTML
+Lesebestätigung anfordern ==> Request read receipt
+Absender ==> Sender
+wie in den Einstellungen ==> as in the settings
+Anhänge ==> Attachments
+Als ZIP-Archiv senden: ==> Send as ZIP archive:
+Größe je E-Mail ==> Size per email
+MB (0 = egal) ==> MB (0 = any)
+Größere Sendungen auf mehrere E-Mails verteilen ==> Split larger sendings across several emails
+Diese Platzhalter werden in Betreff, Text, ZIP-Name, Quellpfaden und Archivordner ersetzt: ==> These placeholders are replaced in the subject, text, ZIP name, source paths and archive folder:
+Platzhalter ==> Placeholders
+Name des Auftrags ==> Name of the job
+Datum, auch mit Format: {date:yyyy-MM-dd} ==> Date, also with a format: {date:yyyy-MM-dd}
+Uhrzeit (HH:mm) ==> Time (HH:mm)
+Datum und Uhrzeit ==> Date and time
+Datum von gestern, auch mit Format ==> Yesterday's date, also with a format
+Wochentag ==> Weekday
+Monatsname ==> Name of the month
+Jahr ==> Year
+Kalenderwoche ==> Calendar week
+Anzahl der Dateien ==> Number of files
+Gesamtgröße der Dateien ==> Total size of the files
+Liste der Dateien mit Größe ==> List of the files with sizes
+Nummer der E-Mail bei Aufteilung ==> Number of the email when split
+Anzahl der E-Mails bei Aufteilung ==> Number of emails when split
+Name dieses Rechners ==> Name of this computer
+Angemeldeter Benutzer ==> Signed-in user
+{job} vom {date} ==> {job} of {date}
+Guten Tag,<br><br>anbei {count} Datei(en) ({size}):<br>{files}<br><br>Diese E-Mail wurde automatisch erstellt. ==> Hello,<br><br>attached are {count} file(s) ({size}):<br>{files}<br><br>This email was created automatically.
+
+# --- Job dialog: schedule ---
+Ausführen ==> Run
+Nur von Hand ==> Manual only
+Einmalig ==> Once
+Im Intervall ==> At an interval
+Täglich ==> Daily
+Wöchentlich ==> Weekly
+Monatlich an festen Tagen ==> Monthly on fixed days
+Monatlich an einem Wochentag ==> Monthly on a weekday
+Bei der Anmeldung ==> At sign-in
+Sobald Dateien im Ordner erscheinen (Überwachung) ==> As soon as files appear in the folder (watch)
+Uhrzeit ==> Time
+Datum ==> Date
+Tag, Monat, Jahr ==> day, month, year
+Alle ==> Every
+Minuten, jeden Tag neu ab der Uhrzeit oben ==> minutes, starting anew every day at the time above
+Wochentage ==> Weekdays
+Tage im Monat ==> Days of the month
+z. B. 1 oder 1, 15 ==> e.g. 1 or 1, 15
+Am letzten Tag des Monats ==> On the last day of the month
+Am ==> On the
+ersten ==> first
+zweiten ==> second
+dritten ==> third
+vierten ==> fourth
+letzten ==> last
+Montag ==> Monday
+Dienstag ==> Tuesday
+Mittwoch ==> Wednesday
+Donnerstag ==> Thursday
+Freitag ==> Friday
+Samstag ==> Saturday
+Sonntag ==> Sunday
+des Monats ==> of the month
+Wartezeit ==> Wait time
+Sekunden Ruhe im Ordner, bevor gesendet wird ==> seconds of quiet in the folder before sending
+Dateien, die jetzt schon im Ordner liegen, nicht senden ==> Do not send files that are already in the folder now
+Kein automatischer Lauf ==> No automatic run
+Der Auftrag läuft nur über „Jetzt senden“ oder über die Kommandozeile (DataSend.exe /run=Name). ==> The job only runs via “Send now” or from the command line (DataSend.exe /run=Name).
+Läuft kurz nach jeder Anmeldung ==> Runs shortly after every sign-in
+Ein kleiner Hintergrund-Agent startet mit dem Rechner (Einstellung „auch ohne Anmeldung ausführen“) und führt den Auftrag kurz danach aus. ==> A small background agent starts with the computer (setting “also run when nobody is signed in”) and runs the job shortly afterwards.
+Ein kleiner Hintergrund-Agent startet mit Ihrer Anmeldung an Windows und führt den Auftrag etwa 20 Sekunden später aus. ==> A small background agent starts when you sign in to Windows and runs the job about 20 seconds later.
+Läuft, sobald sich in den Quellordnern etwas tut ==> Runs as soon as something happens in the source folders
+Ein kleiner Hintergrund-Agent beobachtet die Ordner aus dem Reiter „Dateien“. Er startet mit dem Rechner, auch ohne Anmeldung. Gesendet werden nur Dateien, die noch nicht gesendet wurden; Netzlaufwerke prüft er zusätzlich alle 5 Minuten. ==> A small background agent watches the folders from the “Files” tab. It starts with the computer, even when nobody is signed in. Only files that have not been sent yet are sent; network drives are also checked every 5 minutes.
+Ein kleiner Hintergrund-Agent beobachtet die Ordner aus dem Reiter „Dateien“. Er startet mit Ihrer Anmeldung an Windows und sitzt im Infobereich. Gesendet werden nur Dateien, die noch nicht gesendet wurden; Netzlaufwerke prüft er zusätzlich alle 5 Minuten. ==> A small background agent watches the folders from the “Files” tab. It starts when you sign in to Windows and sits in the notification area. Only files that have not been sent yet are sent; network drives are also checked every 5 minutes.
+{0} – nächster Lauf {1} ==> {0} – next run {1}
+{0} – kein Lauf mehr in der Zukunft ==> {0} – no further run in the future
+Die Windows-Aufgabenplanung startet den Auftrag, auch wenn DataSend nicht geöffnet ist. Angemeldet sein müssen Sie dazu nicht (Einstellung „auch ohne Anmeldung ausführen“). War der Rechner zur geplanten Zeit aus, wird der Lauf beim nächsten Start nachgeholt. ==> Windows Task Scheduler starts the job even when DataSend is not open. You do not need to be signed in (setting “also run when nobody is signed in”). If the computer was off at the scheduled time, the run is made up at the next start.
+Die Windows-Aufgabenplanung startet den Auftrag, auch wenn DataSend nicht geöffnet ist. Sie müssen dazu an Windows angemeldet sein; ändern lässt sich das in den Einstellungen. War der Rechner zur geplanten Zeit aus, wird der Lauf beim nächsten Start nachgeholt. ==> Windows Task Scheduler starts the job even when DataSend is not open. You must be signed in to Windows for this; that can be changed in the settings. If the computer was off at the scheduled time, the run is made up at the next start.
+
+# --- Job dialog: afterwards ---
+Nach dem Versand ==> After sending
+Dateien liegen lassen ==> Leave the files in place
+Dateien in einen Archivordner verschieben ==> Move the files to an archive folder
+Dateien löschen ==> Delete the files
+Archivordner ==> Archive folder
+Im Archiv einen Unterordner je Tag anlegen (JJJJ-MM-TT) ==> Create a subfolder per day in the archive (YYYY-MM-DD)
+Wiederholungen ==> Retries
+weitere Versuche, wenn der Versand scheitert ==> more attempts if sending fails
+Pause ==> Pause
+Sekunden zwischen den Versuchen ==> seconds between attempts
+Scheitert der Versand endgültig, steht das im Protokoll. Ist in den Einstellungen eine Adresse für Fehlermails hinterlegt, geht zusätzlich eine E-Mail dorthin. ==> If sending fails for good, it is recorded in the history. If an address for error emails is stored in the settings, an email is sent there as well.
+
+# --- Job dialog: advanced ---
+Name am Ziel ==> Name at the target
+leer = unverändert; z. B. {date:yyyy-MM-dd}_{name}{ext} ==> empty = unchanged; e.g. {date:yyyy-MM-dd}_{name}{ext}
+{name} = Dateiname ohne Endung, {ext} = Endung mit Punkt, {filedate} = Änderungsdatum ==> {name} = file name without extension, {ext} = extension with dot, {filedate} = modification date
+ZIP-Passwort ==> ZIP password
+verschlüsselt das ZIP-Archiv (AES-256) ==> encrypts the ZIP archive (AES-256)
+PGP-Schlüssel ==> PGP key
+öffentlicher Schlüssel des Empfängers (.asc) ==> the recipient's public key (.asc)
+Öffentlicher PGP-Schlüssel ==> Public PGP key
+PGP-Schlüssel (*.asc;*.gpg;*.pgp;*.key)|*.asc;*.gpg;*.pgp;*.key|Alle Dateien (*.*)|*.* ==> PGP keys (*.asc;*.gpg;*.pgp;*.key)|*.asc;*.gpg;*.pgp;*.key|All files (*.*)|*.*
+Mit Schlüssel wird jede Datei (bzw. das ZIP) vor dem Versand für den Empfänger verschlüsselt und bekommt die Endung .pgp. Öffnen kann sie nur, wer den zugehörigen privaten Schlüssel hat. ==> With a key, every file (or the ZIP) is encrypted for the recipient before sending and gets the extension .pgp. Only the holder of the matching private key can open it.
+Befehl vorher ==> Command before
+z. B. C:\Skripte\export.cmd – scheitert er, wird nichts gesendet ==> e.g. C:\Scripts\export.cmd – if it fails, nothing is sent
+Befehl nachher ==> Command after
+läuft nach einem erfolgreichen Lauf ==> runs after a successful run
+Zeitlimit ==> Time limit
+Sekunden je Befehl ==> seconds per command
+Die Befehle laufen ohne Fenster über cmd.exe. Sie erfahren den Auftrag über %DATASEND_JOB%, der Befehl nachher außerdem %DATASEND_STATUS% und %DATASEND_FILE_COUNT%. ==> The commands run without a window via cmd.exe. They learn the job from %DATASEND_JOB%; the command after also gets %DATASEND_STATUS% and %DATASEND_FILE_COUNT%.
+
+# --- Job dialog: validation ---
+Bitte einen Namen für den Auftrag eingeben. ==> Please enter a name for the job.
+Bitte mindestens eine Datei, einen Ordner oder ein Muster angeben. ==> Please enter at least one file, folder or pattern.
+Ein Auftrag kann nur ein E-Mail-Ziel haben; Empfänger und Text gibt es je Auftrag einmal. ==> A job can have only one email target; recipients and text exist once per job.
+Das ZIP-Passwort wirkt nur, wenn im Reiter „E-Mail“ die Option „Als ZIP-Archiv senden“ eingeschaltet ist. ==> The ZIP password only takes effect if “Send as ZIP archive” is switched on on the “Email” tab.
+Bitte mindestens einen Empfänger angeben. ==> Please enter at least one recipient.
+Keine gültige E-Mail-Adresse: {0} ==> Not a valid email address: {0}
+Bitte mindestens einen Wochentag wählen. ==> Please select at least one weekday.
+Bitte mindestens einen Tag im Monat angeben (1 bis 31) oder den letzten Tag wählen. ==> Please enter at least one day of the month (1 to 31) or select the last day.
+Die Überwachung braucht mindestens einen Ordner oder ein Muster. ==> The watch needs at least one folder or pattern.
+Bitte den Archivordner angeben. ==> Please enter the archive folder.
+Nach dem Versand werden die gesendeten Dateien endgültig gelöscht, nicht in den Papierkorb verschoben.<br><br>So speichern? ==> After sending, the sent files are deleted permanently, not moved to the recycle bin.<br><br>Save like this?
+
+# --- Settings ---
+Postausgangsserver, Absender und Verhalten – gelten für alle Aufträge. ==> Outgoing mail server, sender and behaviour – apply to all jobs.
+Postausgangsserver (SMTP) ==> Outgoing mail server (SMTP)
+z. B. smtp.example.org ==> e.g. smtp.example.org
+Sicherheit ==> Security
+Automatisch ==> Automatic
+Keine ==> None
+Anmeldung ==> Sign-in
+Benutzer und Passwort ==> User and password
+Microsoft 365 / Outlook.com (OAuth) ==> Microsoft 365 / Outlook.com (OAuth)
+Gmail / Google Workspace (OAuth) ==> Gmail / Google Workspace (OAuth)
+Sekunden ==> seconds
+Absender und Fehlermeldungen ==> Sender and error messages
+Adresse ==> Address
+Fehlermail an ==> Error email to
+bekommt eine E-Mail, wenn ein Auftrag scheitert ==> receives an email when a job fails
+Allgemein ==> General
+Design ==> Theme
+Wie Windows ==> Like Windows
+Hell ==> Light
+Dunkel ==> Dark
+Sprache ==> Language
+Ausführliches Protokoll schreiben ==> Write a detailed log
+Nach Updates suchen ==> Check for updates
+Meldung anzeigen, wenn ein automatischer Lauf scheitert ==> Show a notification when an automatic run fails
+Aufträge auch ausführen, wenn niemand angemeldet ist (braucht das Windows-Kennwort) ==> Also run jobs when nobody is signed in (needs the Windows password)
+Testmail senden ==> Send test email
+Datenordner ==> Data folder
+Sicherung … ==> Backup …
+Sicherung erstellen … ==> Create backup …
+Sicherung einspielen … ==> Restore backup …
+Die Einstellungen wurden geändert. Speichern? ==> The settings have been changed. Save?
+E-Mail-Adresse des Postfachs ==> email address of the mailbox
+Warte auf den Browser … ==> Waiting for the browser …
+Wird vorbereitet … ==> Preparing …
+Im Browser hat sich die Microsoft-Anmeldung geöffnet. Dort diesen Code eingeben – er liegt schon in der Zwischenablage:<br><br>{0}<br><br>Mit dem Postfach anmelden, über das gesendet wird, und danach hier auf OK klicken. ==> The Microsoft sign-in has opened in the browser. Enter this code there – it is already on the clipboard:<br><br>{0}<br><br>Sign in with the mailbox that sends the mail, then click OK here.
+Anmeldung am Postausgang ==> Outgoing mail sign-in
+Sicherung erstellen ==> Create backup
+Die Sicherung enthält alle Aufträge, Einstellungen, Passwörter und Anmeldungen. Bitte ein Kennwort wählen, das sie schützt – ohne dieses Kennwort lässt sie sich nicht wieder einspielen. ==> The backup contains all jobs, settings, passwords and sign-ins. Please choose a password that protects it – without this password it cannot be restored.
+Bitte das Kennwort wiederholen: ==> Please repeat the password:
+Die beiden Kennwörter stimmen nicht überein. ==> The two passwords do not match.
+Sicherung ==> Backup
+DataSend-Sicherung (*.dsbackup)|*.dsbackup ==> DataSend backup (*.dsbackup)|*.dsbackup
+Sicherung erstellt: {0} ==> Backup created: {0}
+Die Sicherung ist fehlgeschlagen: {0} ==> The backup failed: {0}
+Sicherung einspielen ==> Restore backup
+DataSend-Sicherung (*.dsbackup)|*.dsbackup|Alle Dateien (*.*)|*.* ==> DataSend backup (*.dsbackup)|*.dsbackup|All files (*.*)|*.*
+Die Sicherung ersetzt die Einstellungen und die Anmeldungen dieses Kontos. Aufträge aus der Sicherung überschreiben gleiche Aufträge; alle anderen bleiben.<br><br>Einspielen? ==> The backup replaces the settings and sign-ins of this account. Jobs from the backup overwrite the same jobs; all others stay.<br><br>Restore?
+Kennwort der Sicherung: ==> Password of the backup:
+Sicherung wird eingespielt … ==> Restoring the backup …
+Sicherung eingespielt: {0} Aufträge. ==> Backup restored: {0} jobs.
+{0} Aufträge, die Einstellungen und die Anmeldungen sind eingespielt. ==> {0} jobs, the settings and the sign-ins have been restored.
+{0} Aufträge, die Einstellungen und die Anmeldungen sind eingespielt.<br><br>Beim Einrichten der Zeitpläne gab es Probleme:<br>{1} ==> {0} jobs, the settings and the sign-ins have been restored.<br><br>There were problems setting up the schedules:<br>{1}
+Die Absenderadresse ist keine gültige E-Mail-Adresse. ==> The sender address is not a valid email address.
+Die Adresse für Fehlermails ist keine gültige E-Mail-Adresse. ==> The address for error emails is not a valid email address.
+Bitte zuerst den Server eintragen. ==> Please enter the server first.
+Die Einstellungen konnten nicht gespeichert werden. Näheres steht im Protokoll. ==> The settings could not be saved. See the log for details.
+Gespeichert um {0}. ==> Saved at {0}.
+Gespeichert um {0}. Die Sprache wechselt beim nächsten Start. ==> Saved at {0}. The language changes at the next start.
+Ohne Windows-Kennwort bleiben die Aufgaben, wie sie sind. ==> Without the Windows password the tasks stay as they are.
+Aufgaben werden neu eingetragen … ==> Registering the tasks again …
+Nicht alle Aufgaben ließen sich eintragen. ==> Not all tasks could be registered.
+Beim Eintragen der Aufgaben gab es Probleme:<br><br>{0} ==> There were problems registering the tasks:<br><br>{0}
+Die Aufträge laufen jetzt auch ohne Anmeldung. ==> The jobs now also run when nobody is signed in.
+Die Aufträge laufen wieder nur, wenn Sie angemeldet sind. ==> The jobs again run only while you are signed in.
+Verbindung zu {0}:{1} steht. ==> Connected to {0}:{1}.
+Verbindung zu {0}:{1} steht, Anmeldung erfolgreich. ==> Connected to {0}:{1}, sign-in successful.
+Für die Testmail wird eine Absenderadresse gebraucht; sie geht an diese Adresse. ==> The test email needs a sender address; it is sent to that address.
+Testmail wird gesendet … ==> Sending the test email …
+Testmail an {0} gesendet. ==> Test email sent to {0}.
+Der Datenordner lässt sich nicht öffnen: {0} ==> The data folder cannot be opened: {0}
+
+# --- Folder picker ---
+Ordner auswählen ==> Select folder
+Pfad: ==> Path:
+Auswählen ==> Select
+Bitte einen Ordner auswählen oder einen Pfad eingeben. ==> Please select a folder or enter a path.
+Dokumente ==> Documents
+
+# --- Tray agent and unattended runs ---
+DataSend öffnen ==> Open DataSend
+Jetzt nach neuen Dateien sehen ==> Check for new files now
+Überwachung beenden ==> Stop watching
+DataSend – {0} Auftrag/Aufträge, {1} Ordner überwacht ==> DataSend – {0} job(s), {1} folder(s) watched
+DataSend: „{0}“ fehlgeschlagen ==> DataSend: “{0}” failed
+DataSend – Versand fehlgeschlagen ==> DataSend – sending failed
+Der Auftrag „{0}“ wurde nicht gefunden. ==> The job “{0}” was not found.
+DataSend – Kommandozeilenoptionen ==> DataSend – command line options
+DataSend – Hilfe ==> DataSend – Help
+/run=<ID oder Name>   Auftrag ohne Fenster ausführen ==> /run=<ID or name>     Run a job without a window
+/run-all              Alle aktiven Aufträge ausführen ==> /run-all              Run all active jobs
+/dry-run              Mit /run: nur ermitteln, nichts senden ==> /dry-run              With /run: only determine the files, send nothing
+/agent                Hintergrund-Agent (Ordnerüberwachung) starten ==> /agent                Start the background agent (folder watch)
+/verbose              Ausführliches Protokoll aktivieren ==> /verbose              Enable the detailed log
+/uninstall            Geplante Aufgaben und Autostart entfernen ==> /uninstall            Remove scheduled tasks and autostart
+/help, /?             Diese Hilfe anzeigen ==> /help, /?             Show this help
+Der Auftrag „{0}“ auf {1} ist fehlgeschlagen. ==> The job “{0}” on {1} has failed.
+DataSend: Auftrag „{0}“ fehlgeschlagen ==> DataSend: job “{0}” failed
+Zeit:   {0} ==> Time:   {0}
+Ziel:   {0} ==> Target: {0}
+Fehler: {0} ==> Error:  {0}
+- {0} ==> - {0}
+Die Anmeldung ist abgeschlossen. Sie können dieses Fenster schließen und zu DataSend zurückkehren. ==> The sign-in is complete. You can close this window and return to DataSend.
+Die Anmeldung wurde nicht abgeschlossen. Sie können dieses Fenster schließen. ==> The sign-in was not completed. You can close this window.
+Diese Adresse gehört zur Anmeldung von DataSend. ==> This address belongs to the DataSend sign-in.
+
+# --- Target names ---
+Ordner ==> Folder
+
+# --- Run results ---
+Abgebrochen. ==> Cancelled.
+{0} Datei(en) gesendet, {1}. ==> {0} file(s) sent, {1}.
+{0} Datei(en) in {1} E-Mails gesendet, {2}. ==> {0} file(s) sent in {1} emails, {2}.
+Vorschau: {0} E-Mail(s) mit {1} Datei(en), {2}. ==> Preview: {0} email(s) with {1} file(s), {2}.
+Vorschau: {0} Datei(en) würden an {1} Ziele gehen, {2}. ==> Preview: {0} file(s) would go to {1} targets, {2}.
+Vorschau: {0} Datei(en) würden per {1} übertragen, {2}. ==> Preview: {0} file(s) would be transferred by {1}, {2}.
+{0} Datei(en) an {1} Ziele übertragen, {2}. ==> {0} file(s) transferred to {1} targets, {2}.
+{0} Datei(en) per {1} übertragen, {2}. ==> {0} file(s) transferred by {1}, {2}.
+Keine Datei zu senden. ==> No file to send.
+Keine Datei zu übertragen. ==> No file to transfer.
+Keine Datei zu übertragen; Benachrichtigung gesendet. ==> No file to transfer; notification sent.
+Es wurde keine Datei zum Senden gefunden. ==> No file to send was found.
+Es wurde keine Datei zum Übertragen gefunden. ==> No file to transfer was found.
+E-Mail {0} von {1} ==> Email {0} of {1}
+E-Mail {0} von {1} fehlgeschlagen: {2} ==> Email {0} of {1} failed: {2}
+E-Mail: „{0}“ mit {1} Datei(en), {2} ==> Email: “{0}” with {1} file(s), {2}
+E-Mail {0} von {1}: „{2}“ mit {3} Datei(en), {4} ==> Email {0} of {1}: “{2}” with {3} file(s), {4}
+Ziel ({0}): {1} ==> Target ({0}): {1}
+Ziel {0} ({1}): {2} ==> Target {0} ({1}): {2}
+Nach {0} von {1} Dateien abgebrochen: {2} ==> Stopped after {0} of {1} files: {2}
+Am Ziel schon vorhanden, ausgelassen: {0} ==> Already at the target, skipped: {0}
+Die Dateien sind übertragen, aber die Benachrichtigung ging nicht raus: {0} ==> The files have been transferred, but the notification was not sent: {0}
+Der Befehl vor dem Lauf ist gescheitert ({0}). Es wurde nichts gesendet. ==> The command before the run failed ({0}). Nothing was sent.
+Die Dateien sind raus, aber der Befehl nach dem Lauf ist gescheitert ({0}). ==> The files are out, but the command after the run failed ({0}).
+Exitcode {0}: {1} ==> exit code {0}: {1}
+Exitcode {0} ==> exit code {0}
+Zeitlimit überschritten ==> timed out
+Nachbereitung fehlgeschlagen: {0} ({1}) ==> Follow-up failed: {0} ({1})
+Der Auftrag hat keinen Empfänger. ==> The job has no recipient.
+Ungültige E-Mail-Adresse: {0} ==> Invalid email address: {0}
+Es ist keine gültige Absenderadresse eingerichtet (Einstellungen). ==> No valid sender address is set up (settings).
+Für die Übertragung fehlt das Ziel (Ordner bzw. Adresse). ==> The transfer has no target (folder or address).
+Für das Verschieben nach dem Versand fehlt der Archivordner. ==> The archive folder for moving after sending is missing.
+Quelle nicht gefunden: {0} ==> Source not found: {0}
+Quelle nicht lesbar: {0} ({1}) ==> Source not readable: {0} ({1})
+Zu groß, ausgelassen: {0} ({1}) ==> Too large, skipped: {0} ({1})
+In Benutzung, ausgelassen: {0} ==> In use, skipped: {0}
+Der reguläre Ausdruck „{0}“ ist ungültig: {1} ==> The regular expression “{0}” is invalid: {1}
+Der reguläre Ausdruck „{0}“ braucht für „{1}“ zu lange. Bitte vereinfachen. ==> The regular expression “{0}” takes too long for “{1}”. Please simplify it.
+Die Anhänge sind mit {0} größer als die Grenze von {1}. ==> At {0}, the attachments are larger than the limit of {1}.
+Größer als die Grenze je E-Mail, ausgelassen: {0} ({1}) ==> Larger than the limit per email, skipped: {0} ({1})
+{0} ist unvollständig angekommen: {1} von {2} Bytes. ==> {0} arrived incomplete: {1} of {2} bytes.
+
+# --- Progress ---
+Befehl vor dem Lauf wird ausgeführt … ==> Running the command before the run …
+Befehl nach dem Lauf wird ausgeführt … ==> Running the command after the run …
+Dateien werden ermittelt … ==> Determining the files …
+Benachrichtigung wird gesendet … ==> Sending the notification …
+E-Mail wird gesendet … ==> Sending the email …
+E-Mail {0} von {1} wird gesendet … ==> Sending email {0} of {1} …
+Verbindung wird aufgebaut ({0}) … ==> Connecting ({0}) …
+{0} wird übertragen ({1} von {2}) … ==> Transferring {0} ({1} of {2}) …
+Versuch {0} fehlgeschlagen, neuer Versuch in {1} s … ==> Attempt {0} failed, trying again in {1} s …
+{0}: Versuch {1} fehlgeschlagen, neuer Versuch in {2} s … ==> {0}: attempt {1} failed, trying again in {2} s …
+Dateien werden nachbereitet … ==> Finishing up the files …
+
+# --- Mail server and sign-in errors ---
+Es ist kein Postausgangsserver eingerichtet (Einstellungen). ==> No outgoing mail server is set up (settings).
+Für die Anmeldung am Postausgang fehlt der Benutzer (die E-Mail-Adresse des Postfachs). ==> The outgoing mail sign-in has no user (the email address of the mailbox).
+Für die Anmeldung am Postausgang fehlt die Anwendungs- bzw. Client-ID (Einstellungen). ==> The outgoing mail sign-in has no application or client ID (settings).
+in den Einstellungen ==> in the settings
+im Auftrag unter „Ziel“ ==> in the job under “Target”
+Microsoft (Postausgang) ==> Microsoft (outgoing mail)
+Google (Postausgang) ==> Google (outgoing mail)
+Bei {0} ist noch niemand angemeldet. Bitte {1} anmelden. ==> Nobody is signed in to {0} yet. Please sign in {1}.
+Die Anmeldung bei {0} gilt nicht mehr ({1}). Bitte {2} neu anmelden. ==> The sign-in to {0} is no longer valid ({1}). Please sign in again {2}.
+Bei Dropbox ist noch niemand angemeldet. Bitte im Auftrag unter „Ziel“ anmelden. ==> Nobody is signed in to Dropbox yet. Please sign in in the job under “Target”.
+Die Anmeldung bei Dropbox gilt nicht mehr ({0}). Bitte im Auftrag unter „Ziel“ neu anmelden. ==> The Dropbox sign-in is no longer valid ({0}). Please sign in again in the job under “Target”.
+{0}: Die Anmeldung ist abgelaufen. ==> {0}: the sign-in has expired.
+Dropbox hat die Anmeldung nicht angenommen: {0} ==> Dropbox did not accept the sign-in: {0}
+Google hat kein dauerhaftes Token ausgestellt. ==> Google did not issue a permanent token.
+Google hat die Anmeldung nicht angenommen: {0} ==> Google did not accept the sign-in: {0}
+Die Anmeldung wurde im Browser abgelehnt. ==> The sign-in was declined in the browser.
+Google hat die Anmeldung abgelehnt: {0} ==> Google declined the sign-in: {0}
+Microsoft hat die Anmeldung nicht begonnen: {0} ==> Microsoft did not start the sign-in: {0}
+Der Code ist abgelaufen. Bitte die Anmeldung neu beginnen. ==> The code has expired. Please start the sign-in again.
+Microsoft hat kein dauerhaftes Token ausgestellt (offline_access fehlt in der App-Registrierung). ==> Microsoft did not issue a permanent token (offline_access is missing in the app registration).
+Die Anmeldung bei Microsoft ist fehlgeschlagen: {0} ==> The Microsoft sign-in failed: {0}
+
+# --- Transfer errors ---
+Es ist kein Zielordner angegeben. ==> No target folder is specified.
+Das Laufwerk oder die Freigabe ist nicht erreichbar: {0} ==> The drive or share cannot be reached: {0}
+Zu {0} besteht schon eine Verbindung mit einem anderen Benutzer. Bitte diese trennen oder Benutzer und Passwort im Auftrag leer lassen. ==> There is already a connection to {0} with a different user. Please disconnect it or leave user and password empty in the job.
+Die Freigabe {0} lehnt Benutzer oder Passwort ab. ==> The share {0} rejects the user or password.
+Die Freigabe {0} ließ sich nicht verbinden: {1} ==> The share {0} could not be connected: {1}
+Es ist kein FTP-Server angegeben. ==> No FTP server is specified.
+Der FTP-Server hat die Datei nicht angenommen: {0} ==> The FTP server did not accept the file: {0}
+Umbenennen auf dem FTP-Server fehlgeschlagen: {0} ==> Renaming on the FTP server failed: {0}
+Es ist kein SFTP-Server angegeben. ==> No SFTP server is specified.
+Die Schlüsseldatei lässt sich nicht lesen: {0} ==> The key file cannot be read: {0}
+Der Server weist sich mit einem anderen Schlüssel aus als hinterlegt (SHA256:{0}). Die Verbindung wurde abgelehnt. ==> The server identifies itself with a different key than the stored one (SHA256:{0}). The connection was refused.
+WebDAV braucht eine Adresse, die mit http:// oder https:// beginnt. ==> WebDAV needs an address that starts with http:// or https://.
+Der HTTP-Upload braucht eine Adresse, die mit http:// oder https:// beginnt. ==> The HTTP upload needs an address that starts with http:// or https://.
+Anmeldung abgelehnt ==> sign-in rejected
+WebDAV-Ordner abfragen ==> Querying the WebDAV folder
+WebDAV-Datei prüfen ==> Checking the WebDAV file
+WebDAV: Der Ordner über dem Zielordner fehlt; bitte zuerst anlegen. ==> WebDAV: the folder above the target folder is missing; please create it first.
+WebDAV-Ordner anlegen ==> Creating the WebDAV folder
+WebDAV-Upload von {0} ==> WebDAV upload of {0}
+WebDAV-Umbenennen ==> WebDAV rename
+HTTP-Upload von {0} ==> HTTP upload of {0}
+Es ist kein Bucket angegeben. ==> No bucket is specified.
+Für S3 wird ein Zugriffsschlüssel gebraucht. ==> S3 needs an access key.
+Der Schlüssel darf den Bucket nicht auflisten; ob das Hochladen erlaubt ist, zeigt erst ein Lauf. ==> The key may not list the bucket; whether uploading is allowed will only show in a run.
+Für Dropbox wird der App-Schlüssel gebraucht. ==> Dropbox needs the app key.
+Dropbox-Konto abfragen ==> Querying the Dropbox account
+Angemeldet als {0} ==> Signed in as {0}
+Dropbox-Datei prüfen ==> Checking the Dropbox file
+Dropbox-Datei prüfen: {0} ==> Checking the Dropbox file: {0}
+Dropbox-Upload von {0} ==> Dropbox upload of {0}
+Dropbox-Upload von {0} beginnen ==> Starting the Dropbox upload of {0}
+Dropbox-Upload von {0} abschließen ==> Completing the Dropbox upload of {0}
+Für Google Drive wird die Client-ID gebraucht. ==> Google Drive needs the client ID.
+Google-Drive-Ordner abfragen ==> Querying the Google Drive folder
+Ordner „{0}“ erreichbar ==> Folder “{0}” reachable
+Google Drive durchsuchen ==> Searching Google Drive
+Google-Drive-Ordner „{0}“ anlegen ==> Creating the Google Drive folder “{0}”
+Google Drive hat für den Ordner „{0}“ keine ID geliefert. ==> Google Drive returned no ID for the folder “{0}”.
+Google-Drive-Upload von {0} ==> Google Drive upload of {0}
+Google-Drive-Upload von {0} beginnen ==> Starting the Google Drive upload of {0}
+Google Drive hat keine Upload-Adresse geliefert. ==> Google Drive returned no upload address.
+{0} ist während des Uploads kürzer geworden. ==> {0} became shorter during the upload.
+Google Drive hat einen Teil von {0} nicht angenommen. ==> Google Drive did not accept a part of {0}.
+Google Drive hat den Upload von {0} nicht abgeschlossen. ==> Google Drive did not complete the upload of {0}.
+Für OneDrive wird die Anwendungs-ID gebraucht. ==> OneDrive needs the application ID.
+OneDrive-Laufwerk abfragen ==> Querying the OneDrive drive
+Laufwerk vom Typ „{0}“ erreichbar ==> Drive of type “{0}” reachable
+OneDrive-Element prüfen ==> Checking the OneDrive item
+OneDrive-Ordner „{0}“ anlegen ==> Creating the OneDrive folder “{0}”
+OneDrive-Upload von {0} ==> OneDrive upload of {0}
+OneDrive-Upload von {0} beginnen ==> Starting the OneDrive upload of {0}
+OneDrive hat keine Upload-Adresse geliefert. ==> OneDrive returned no upload address.
+Für Azure wird die Adresse des Containers gebraucht, z. B. https://konto.blob.core.windows.net/container. ==> Azure needs the address of the container, e.g. https://account.blob.core.windows.net/container.
+Für Azure wird ein SAS-Token für den Container gebraucht. ==> Azure needs a SAS token for the container.
+Das SAS-Token darf den Container nicht auflisten; ob das Hochladen erlaubt ist, zeigt erst ein Lauf. ==> The SAS token may not list the container; whether uploading is allowed will only show in a run.
+Azure-Container abfragen ==> Querying the Azure container
+Container erreichbar ==> Container reachable
+{0}: Azure lehnt das SAS-Token ab ({1}). Ist es abgelaufen oder fehlt ihm ein Recht? ==> {0}: Azure rejects the SAS token ({1}). Has it expired, or does it lack a permission?
+{0}: Den Container gibt es nicht. ==> {0}: the container does not exist.
+Azure-Blob prüfen ==> Checking the Azure blob
+Azure-Upload von {0} ==> Azure upload of {0}
+Azure-Upload von {0} abschließen ==> Completing the Azure upload of {0}
+
+# --- Encryption, backup, scheduler ---
+Die PGP-Schlüsseldatei wurde nicht gefunden: {0} ==> The PGP key file was not found: {0}
+Die PGP-Schlüsseldatei lässt sich nicht lesen: {0} ==> The PGP key file cannot be read: {0}
+Die PGP-Schlüsseldatei enthält keinen gültigen öffentlichen Schlüssel zum Verschlüsseln (abgelaufen, widerrufen oder ein privater Schlüssel?). ==> The PGP key file contains no valid public key for encryption (expired, revoked, or a private key?).
+Die Sicherung braucht ein Kennwort – sie enthält alle Passwörter. ==> The backup needs a password – it contains all passwords.
+Die Datei ist keine Sicherung von DataSend. ==> The file is not a DataSend backup.
+Die Sicherung lässt sich nicht öffnen. Stimmt das Kennwort? ==> The backup cannot be opened. Is the password correct?
+Die Sicherung ist leer. ==> The backup is empty.
+Die Einstellungen konnten nicht gespeichert werden. ==> The settings could not be saved.
+Der Zeitplan ist unvollständig (kein Tag gewählt). ==> The schedule is incomplete (no day selected).
+Für „auch ohne Anmeldung ausführen“ wird das Windows-Kennwort gebraucht. Bitte den Auftrag in DataSend noch einmal speichern. ==> “Also run when nobody is signed in” needs the Windows password. Please save the job in DataSend once more.
+Die Aufgabenplanung ist auf diesem Rechner nicht erreichbar. ==> Task Scheduler cannot be reached on this computer.
+Windows lehnt das Kennwort ab. ==> Windows rejects the password.
+Dem Benutzerkonto fehlt das Recht „Anmelden als Stapelverarbeitungsauftrag“ (Lokale Sicherheitsrichtlinie). ==> The user account lacks the right “Log on as a batch job” (Local Security Policy).
+
+# --- Same in both languages (listed so the test knows they were not forgotten) ---
+Azure Blob Storage ==> Azure Blob Storage
+Dropbox ==> Dropbox
+Google Drive ==> Google Drive
+OneDrive / SharePoint ==> OneDrive / SharePoint
+FTP / FTPS ==> FTP / FTPS
+SFTP ==> SFTP
+SSL/TLS ==> SSL/TLS
+STARTTLS ==> STARTTLS
+common ==> common
+Deutsch ==> Deutsch
+English ==> English
+Daniel Jörg Schuppelius ==> Daniel Jörg Schuppelius
+schuppelius.org ==> schuppelius.org
+info@schuppelius.org ==> info@schuppelius.org
+Beginn ==> Start

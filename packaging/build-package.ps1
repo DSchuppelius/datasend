@@ -32,6 +32,10 @@
 .PARAMETER CertificatePassword
     Kennwort der PFX-Datei.
 
+.PARAMETER CertificateThumbprint
+    Fingerabdruck eines Code-Signing-Zertifikats aus dem Zertifikatsspeicher des Benutzers, statt
+    einer PFX-Datei – für das Signieren auf dem eigenen Rechner.
+
 .EXAMPLE
     ./packaging/build-package.ps1 -Version 1.0.0 -RunTests -Installer
 #>
@@ -43,7 +47,8 @@ param(
     [switch]$Installer,
     [string]$IsccPath,
     [string]$CertificateFile,
-    [string]$CertificatePassword
+    [string]$CertificatePassword,
+    [string]$CertificateThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,9 +98,14 @@ function Resolve-SignTool {
 # Signiert mit Zeitstempel: Die Signatur bleibt so auch gültig, wenn das Zertifikat abgelaufen ist.
 function Invoke-Sign([string]$File) {
     if (-not $signTool) { return }
-    $arguments = @('sign', '/fd', 'SHA256', '/f', $CertificateFile, '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256',
+    $arguments = @('sign', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256',
         '/d', 'DataSend', '/du', 'https://github.com/DSchuppelius/datasend')
-    if ($CertificatePassword) { $arguments += @('/p', $CertificatePassword) }
+    if ($CertificateFile) {
+        $arguments += @('/f', $CertificateFile)
+        if ($CertificatePassword) { $arguments += @('/p', $CertificatePassword) }
+    } else {
+        $arguments += @('/sha1', $CertificateThumbprint)
+    }
     & $signTool @arguments $File
     if ($LASTEXITCODE -ne 0) {
         throw "Signieren von '$File' fehlgeschlagen (ExitCode $LASTEXITCODE)."
@@ -121,8 +131,8 @@ if (-not (Get-Command 'dotnet' -ErrorAction SilentlyContinue)) {
 }
 $iscc = if ($Installer) { Resolve-Iscc }
 $signTool = $null
-if ($CertificateFile) {
-    if (-not (Test-Path $CertificateFile)) {
+if ($CertificateFile -or $CertificateThumbprint) {
+    if ($CertificateFile -and -not (Test-Path $CertificateFile)) {
         throw "Das Zertifikat wurde unter '$CertificateFile' nicht gefunden."
     }
     $signTool = Resolve-SignTool

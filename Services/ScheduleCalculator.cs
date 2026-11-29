@@ -112,8 +112,52 @@ namespace DataSend.Services {
             return NormalizeDays(days);
         }
 
+        // Zusammengesetzte Sätze lassen sich nicht Wort für Wort übersetzen; Englisch hat deshalb eine eigene Fassung.
+        private static string DescribeEnglish(SendSchedule schedule, string time) {
+            CultureInfo english = CultureInfo.GetCultureInfo("en-US");
+            switch (schedule.Kind) {
+                case ScheduleKind.Manual:
+                    return "Manual only";
+                case ScheduleKind.Once:
+                    return $"Once on {schedule.OnceDate:dd.MM.yyyy} at {time}";
+                case ScheduleKind.Interval: {
+                    int minutes = Math.Max(1, schedule.IntervalMinutes);
+                    string every = minutes % 60 != 0 ? $"Every {minutes} minutes" : minutes == 60 ? "Hourly" : $"Every {minutes / 60} hours";
+                    return $"{every}, daily from {time}";
+                }
+                case ScheduleKind.Daily:
+                    return $"Daily at {time}";
+                case ScheduleKind.Weekly: {
+                    var names = WeekOrder.Where(schedule.DaysOfWeek.Contains).Select(ShortName).ToList();
+                    return names.Count == 0 ? "Weekly (no day selected)" : $"{string.Join(", ", names)} at {time}";
+                }
+                case ScheduleKind.Monthly: {
+                    var parts = NormalizeDays(schedule.DaysOfMonth).Select(d => "day " + d).ToList();
+                    if (schedule.LastDayOfMonth) {
+                        parts.Add("the last day");
+                    }
+                    string days = parts.Count <= 1 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
+                    return parts.Count == 0 ? "Monthly (no day selected)" : $"Monthly on {days} at {time}";
+                }
+                case ScheduleKind.MonthlyWeekday: {
+                    string[] ordinals = { "first", "second", "third", "fourth" };
+                    string week = schedule.WeekOfMonth >= 5 ? "last" : ordinals[Clamp(schedule.WeekOfMonth, 1, 4) - 1];
+                    return $"Monthly on the {week} {english.DateTimeFormat.GetDayName(schedule.Weekday)} at {time}";
+                }
+                case ScheduleKind.AtLogon:
+                    return "At sign-in";
+                case ScheduleKind.Watch:
+                    return "Folder watch";
+                default:
+                    return string.Empty;
+            }
+        }
+
         public static string Describe(SendSchedule schedule) {
             string time = $"{Clamp(schedule.Hour, 0, 23):00}:{Clamp(schedule.Minute, 0, 59):00}";
+            if (L.English) {
+                return DescribeEnglish(schedule, time);
+            }
             switch (schedule.Kind) {
                 case ScheduleKind.Manual:
                     return "Nur von Hand";
@@ -155,19 +199,19 @@ namespace DataSend.Services {
             }
             DateTime value = when.Value;
             if (value.Date == now.Date) {
-                return $"heute {value:HH:mm}";
+                return $"{(L.English ? "today" : "heute")} {value:HH:mm}";
             }
             if (value.Date == now.Date.AddDays(1)) {
-                return $"morgen {value:HH:mm}";
+                return $"{(L.English ? "tomorrow" : "morgen")} {value:HH:mm}";
             }
             if (value.Date == now.Date.AddDays(-1)) {
-                return $"gestern {value:HH:mm}";
+                return $"{(L.English ? "yesterday" : "gestern")} {value:HH:mm}";
             }
             return $"{ShortName(value.DayOfWeek)} {value:dd.MM.yyyy HH:mm}";
         }
 
         public static string ShortName(DayOfWeek day) {
-            string name = CultureInfo.GetCultureInfo("de-DE").DateTimeFormat.GetAbbreviatedDayName(day);
+            string name = CultureInfo.GetCultureInfo(L.English ? "en-US" : "de-DE").DateTimeFormat.GetAbbreviatedDayName(day);
             return name.TrimEnd('.');
         }
 

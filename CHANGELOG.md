@@ -1,5 +1,18 @@
 # Änderungen
 
+## 1.2.0
+
+### Neu
+
+- **Englische Oberfläche:** DataSend richtet sich nach der Sprache von Windows – auf einem deutschen
+  Windows ist es deutsch, sonst englisch. In den Einstellungen lässt sich die Sprache fest wählen;
+  sie wechselt beim nächsten Start. Übersetzt sind Fenster, Dialoge, Meldungen, Ergebnisse im
+  Protokoll, Benachrichtigungen und Fehlermails. Deutsch bleiben das technische Protokoll (Logdatei),
+  die Kopfzeilen des CSV-Exports und die Beschreibung der Aufgaben in der Windows-Aufgabenplanung.
+- **Signatur:** Exe und Installer lassen sich mit einem Zertifikat aus dem Zertifikatsspeicher
+  signieren (`build-package.ps1 -CertificateThumbprint …`). Der öffentliche Teil des Zertifikats, mit
+  dem die Releases signiert werden, liegt unter `packaging/DataSend-Signatur.cer`.
+
 ## 1.1.0
 
 ### Neu

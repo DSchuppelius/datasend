@@ -16,9 +16,15 @@ einzelne `DataSend.exe` und ein ZIP. Die Exe läuft unter Windows x64 ohne weite
 muss nicht installiert sein. Wie die Pakete entstehen, steht in
 [packaging/README.md](packaging/README.md), was sich geändert hat, in [CHANGELOG.md](CHANGELOG.md).
 
-Die Pakete sind nicht signiert. Windows SmartScreen warnt deshalb beim ersten Start; über „Weitere
-Informationen“ lässt sich das Programm trotzdem ausführen. Liegt auf GitHub eine neuere Version,
-zeigt DataSend das in der Fußzeile an (abschaltbar in den Einstellungen).
+Windows SmartScreen warnt beim ersten Start; über „Weitere Informationen“ lässt sich das Programm
+ausführen. Trägt ein Paket eine Signatur, stammt sie von einem selbst ausgestellten Zertifikat
+(„Daniel Jörg Schuppelius“): Sie belegt, dass die Datei unverändert vom Herausgeber kommt, aber
+Windows kennt den Aussteller nicht, und die Warnung bleibt. Näheres steht in
+[packaging/README.md](packaging/README.md). Liegt auf
+GitHub eine neuere Version, zeigt DataSend das in der Fußzeile an (abschaltbar in den Einstellungen).
+
+Die Oberfläche gibt es auf **Deutsch und Englisch**. DataSend richtet sich nach der Sprache von
+Windows; in den Einstellungen lässt sie sich fest wählen und wechselt dann beim nächsten Start.
 
 ## Benutzung
 
@@ -329,6 +335,11 @@ Dropbox, OneDrive, Google Drive und Azure prüfen die Tests gegen nachgebaute Se
 ebenso die OAuth-Anmeldung am Postausgang; gegen die echten Dienste lässt sich das nur mit einem
 eigenen Konto ausprobieren. Bei jedem Push laufen die Tests auf GitHub
 (`.github/workflows/ci.yml`).
+
+Die Texte der Oberfläche stehen im Code auf Deutsch. Die englischen liegen in `Lang/en.txt`, je
+Zeile `deutscher Text ==> englischer Text`; Einträge mit Platzhaltern (`{0}`) passen auf
+zusammengesetzte Meldungen. Ein Test baut die ganze Oberfläche in beiden Sprachen auf und schlägt
+fehl, wenn eine neue Beschriftung dort fehlt.
 
 Ein weiterer Übertragungsweg ist eine Klasse, die `IFileTransport` umsetzt
 (`Services/Transfers/`); für Ziele mit Ordnern genügen die vier Grundoperationen von

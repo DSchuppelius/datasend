@@ -180,7 +180,7 @@ namespace DataSend.UI {
             int inset = e.ColumnIndex == 0 ? (CheckBoxes ? CheckBoxColumnWidth : 0) : 10;
             int gap = e.Header.TextAlign == HorizontalAlignment.Right ? 0 : 10;
             var text = new Rectangle(e.Bounds.X + inset, e.Bounds.Y, Math.Max(0, e.Bounds.Width - inset - gap), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, e.Header.Text, Font, text, AppTheme.SubtleText, CellFlags(e.Header.TextAlign, false));
+            TextRenderer.DrawText(e.Graphics, Services.L.T(e.Header.Text), Font, text, AppTheme.SubtleText, CellFlags(e.Header.TextAlign, false));
         }
 
         protected override void OnDrawItem(DrawListViewItemEventArgs e) {
@@ -223,7 +223,7 @@ namespace DataSend.UI {
             var text = new Rectangle(left, cell.Y, Math.Max(0, cell.Right - left - gap), cell.Height);
             // Pfade und Zahlen in Festbreitenschrift: Sie werden verglichen, nicht gelesen.
             bool technical = e.ColumnIndex == pathColumn || Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right;
-            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, technical ? AppTheme.MonoFont : Font, text, fore,
+            TextRenderer.DrawText(e.Graphics, Services.L.T(e.SubItem.Text), technical ? AppTheme.MonoFont : Font, text, fore,
                 CellFlags(Columns[e.ColumnIndex].TextAlign, e.ColumnIndex == pathColumn));
         }
 

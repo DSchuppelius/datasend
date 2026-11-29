@@ -34,6 +34,9 @@ namespace DataSend.Services {
         /// <summary>OAuth bei Microsoft: Mandant; leer = common.</summary>
         public string SmtpOAuthTenant { get; set; } = string.Empty;
 
+        /// <summary>Sprache der Oberfläche: "System" (wie Windows; alles außer Deutsch ist Englisch), "de" oder "en".</summary>
+        public string Language { get; set; } = "System";
+
         /// <summary>Beim Start der Oberfläche auf GitHub nach einer neueren Version sehen.</summary>
         public bool CheckForUpdates { get; set; } = true;
 

@@ -887,7 +887,7 @@ namespace DataSend.Pages {
         }
 
         private void BrowseKeyFile() {
-            using (var dialog = new OpenFileDialog { Title = "Private Schlüsseldatei", CheckFileExists = true }) {
+            using (var dialog = new OpenFileDialog { Title = L.T("Private Schlüsseldatei"), CheckFileExists = true }) {
                 if (dialog.ShowDialog(this) == DialogResult.OK) {
                     keyBox.Text = dialog.FileName;
                 }
@@ -1092,8 +1092,8 @@ namespace DataSend.Pages {
             pgpBrowseButton.Location = new Point(602, 103);
             pgpBrowseButton.Click += (s, e) => {
                 using (var dialog = new OpenFileDialog {
-                    Title = "Öffentlicher PGP-Schlüssel", CheckFileExists = true,
-                    Filter = "PGP-Schlüssel (*.asc;*.gpg;*.pgp;*.key)|*.asc;*.gpg;*.pgp;*.key|Alle Dateien (*.*)|*.*"
+                    Title = L.T("Öffentlicher PGP-Schlüssel"), CheckFileExists = true,
+                    Filter = L.T("PGP-Schlüssel (*.asc;*.gpg;*.pgp;*.key)|*.asc;*.gpg;*.pgp;*.key|Alle Dateien (*.*)|*.*")
                 }) {
                     if (dialog.ShowDialog(this) == DialogResult.OK) {
                         pgpKeyBox.Text = dialog.FileName;
@@ -1285,7 +1285,7 @@ namespace DataSend.Pages {
         }
 
         private void AddFiles() {
-            using (var dialog = new OpenFileDialog { Title = "Dateien hinzufügen", Multiselect = true, CheckFileExists = true }) {
+            using (var dialog = new OpenFileDialog { Title = L.T("Dateien hinzufügen"), Multiselect = true, CheckFileExists = true }) {
                 if (dialog.ShowDialog(this) == DialogResult.OK) {
                     AppendSources(dialog.FileNames);
                 }
@@ -1323,9 +1323,9 @@ namespace DataSend.Pages {
         }
 
         private void ShowPlaceholderHelp() {
-            var text = new StringBuilder("Diese Platzhalter werden in Betreff, Text, ZIP-Name, Quellpfaden und Archivordner ersetzt:\r\n\r\n");
+            var text = new StringBuilder(L.T("Diese Platzhalter werden in Betreff, Text, ZIP-Name, Quellpfaden und Archivordner ersetzt:") + "\r\n\r\n");
             foreach (var pair in PlaceholderFormatter.Help) {
-                text.AppendLine($"{pair.Key,-12}  {pair.Value}");
+                text.AppendLine($"{pair.Key,-12}  {L.T(pair.Value)}");
             }
             AppDialog.Show(this, text.ToString().TrimEnd(), "Platzhalter", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

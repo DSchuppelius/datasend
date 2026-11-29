@@ -240,7 +240,7 @@ namespace DataSend.UI {
             if (e.Index >= 0) {
                 var textBounds = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 6), e.Bounds.Height);
                 Color fore = Enabled ? AppTheme.Text : AppTheme.SubtleText;
-                TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, textBounds, fore,
+                TextRenderer.DrawText(e.Graphics, Services.L.T(GetItemText(Items[e.Index])), Font, textBounds, fore,
                     TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             }
         }
@@ -305,6 +305,12 @@ namespace DataSend.UI {
         public ThemedTextBox() {
             BorderStyle = BorderStyle.FixedSingle;
             ApplyTheme();
+        }
+
+        /// <summary>Der Hinweistext im leeren Feld gehört zur Oberfläche und wird wie sie übersetzt.</summary>
+        public override string PlaceholderText {
+            get { return base.PlaceholderText; }
+            set { base.PlaceholderText = Services.L.T(value); }
         }
 
         public void ApplyTheme() {

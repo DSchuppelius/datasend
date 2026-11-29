@@ -37,9 +37,29 @@ Bei jedem Push auf `main` und bei jedem Pull Request baut und testet außerdem
 
 ## Signieren
 
-Ohne Signatur warnt Windows SmartScreen beim ersten Start. Der Release-Workflow signiert
-die Exe und den Installer, sobald im Repository unter **Settings → Secrets and variables →
-Actions** zwei Secrets hinterlegt sind:
+Signiert wird mit einem selbst ausgestellten Zertifikat auf den Namen „Daniel Jörg
+Schuppelius“. Sein öffentlicher Teil liegt hier als `DataSend-Signatur.cer`; der private
+Schlüssel liegt nur im Windows-Zertifikatsspeicher des Herausgebers.
+
+Was die Signatur leistet und was nicht:
+
+- Sie belegt, dass Exe und Installer seit dem Signieren nicht verändert wurden und von
+  dem stammen, der den Schlüssel hat. Prüfen lässt sich das in den Eigenschaften der
+  Datei unter „Digitale Signaturen“ oder mit `Get-AuthenticodeSignature`.
+- Windows kennt den Aussteller nicht. SmartScreen warnt deshalb weiter beim ersten Start,
+  und die Signatur gilt als „nicht vertrauenswürdig“. Das ändert nur ein Zertifikat einer
+  anerkannten Zertifizierungsstelle (kostenpflichtig) – oder, auf eigenen Rechnern, das
+  Installieren von `DataSend-Signatur.cer` unter „Vertrauenswürdige Stammzertifizierungsstellen“
+  und „Vertrauenswürdige Herausgeber“.
+
+Lokal signiert das Skript aus dem Zertifikatsspeicher:
+
+```powershell
+./packaging/build-package.ps1 -RunTests -CertificateThumbprint 4E7966E84B52B39CEE5F07A9E4AF5DC159CD6A1B
+```
+
+Der Release-Workflow signiert die Exe und den Installer, sobald im Repository unter
+**Settings → Secrets and variables → Actions** zwei Secrets hinterlegt sind:
 
 | Secret             | Inhalt                                                        |
 |--------------------|---------------------------------------------------------------|

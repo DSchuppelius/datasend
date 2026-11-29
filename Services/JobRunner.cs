@@ -742,8 +742,8 @@ namespace DataSend.Services {
                 FromAddress = settings.FromAddress,
                 FromName = string.IsNullOrWhiteSpace(settings.FromName) ? "DataSend" : settings.FromName,
                 To = new List<string> { settings.ErrorNotifyAddress.Trim() },
-                Subject = $"DataSend: Auftrag „{job.Name}“ fehlgeschlagen",
-                Body = body.ToString(),
+                Subject = L.T($"DataSend: Auftrag „{job.Name}“ fehlgeschlagen"),
+                Body = L.T(body.ToString()),
                 Priority = MailPriority.High
             };
 

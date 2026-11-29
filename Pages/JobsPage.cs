@@ -53,8 +53,8 @@ namespace DataSend.Pages {
             sentButton.Location = new Point(423, 18);
             sentButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             var sentMenu = new ContextMenuStrip();
-            sentMenu.Items.Add("Alles erneut senden (Merkliste leeren)", null, (s, e) => ForgetSent());
-            sentMenu.Items.Add("Vorhandene Dateien als gesendet vermerken", null, (s, e) => MarkSent());
+            sentMenu.Items.Add(L.T("Alles erneut senden (Merkliste leeren)"), null, (s, e) => ForgetSent());
+            sentMenu.Items.Add(L.T("Vorhandene Dateien als gesendet vermerken"), null, (s, e) => MarkSent());
             sentButton.Click += (s, e) => sentMenu.Show(sentButton, new Point(0, sentButton.Height));
             // Die Überschrift reicht über die ganze Breite und läge sonst über den Buttons.
             exportButton.BringToFront();
@@ -111,7 +111,7 @@ namespace DataSend.Pages {
             deleteButton = Ui.Button(actions, "Löschen", 96, ButtonKind.Danger, IconKind.Trash);
             sendButton.Click += (s, e) => RunSelected(dryRun: false);
             previewButton.Click += (s, e) => RunSelected(dryRun: true);
-            newButton.Click += (s, e) => EditJob(new SendJob(), previous: null);
+            newButton.Click += (s, e) => EditJob(NewJob(), previous: null);
             editButton.Click += (s, e) => EditSelected();
             duplicateButton.Click += (s, e) => DuplicateSelected();
             deleteButton.Click += (s, e) => DeleteSelected();
@@ -177,7 +177,7 @@ namespace DataSend.Pages {
                     tip = last != null ? last.Message : "Aktiv";
                 }
 
-                var item = new ListViewItem(job.Name) { Name = job.Id, Tag = status, ToolTipText = tip };
+                var item = new ListViewItem(job.Name) { Name = job.Id, Tag = status, ToolTipText = L.T(tip) };
                 item.SubItems.Add(FileTransports.Describe(job));
                 item.SubItems.Add(ScheduleCalculator.Describe(job.Schedule));
                 item.SubItems.Add(!job.Enabled ? "inaktiv"
@@ -207,6 +207,14 @@ namespace DataSend.Pages {
             importButton.Enabled = idle;
             exportButton.Enabled = idle && jobs.Count > 0;
             sentButton.Enabled = idle && selected;
+        }
+
+        // Betreff und Text eines neuen Auftrags beginnen in der Sprache der Oberfläche; danach gehören sie dem Benutzer.
+        private static SendJob NewJob() {
+            var job = new SendJob();
+            job.Subject = L.T(job.Subject);
+            job.Body = L.T(job.Body);
+            return job;
         }
 
         // Was ein Auftrag als "schon gesendet" kennt, lässt sich hier in beide Richtungen korrigieren.
@@ -420,8 +428,8 @@ namespace DataSend.Pages {
 
         private void ExportJobs() {
             using (var dialog = new SaveFileDialog {
-                Title = "Aufträge exportieren",
-                Filter = "DataSend-Aufträge (*.json)|*.json",
+                Title = L.T("Aufträge exportieren"),
+                Filter = L.T("DataSend-Aufträge (*.json)|*.json"),
                 FileName = $"DataSend-Aufträge-{DateTime.Now:yyyy-MM-dd}.json"
             }) {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) {
@@ -438,8 +446,8 @@ namespace DataSend.Pages {
 
         private void ImportJobs() {
             using (var dialog = new OpenFileDialog {
-                Title = "Aufträge importieren",
-                Filter = "DataSend-Aufträge (*.json)|*.json|Alle Dateien (*.*)|*.*"
+                Title = L.T("Aufträge importieren"),
+                Filter = L.T("DataSend-Aufträge (*.json)|*.json|Alle Dateien (*.*)|*.*")
             }) {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) {
                     return;

@@ -45,6 +45,9 @@ namespace DataSend.UI {
         public MessageDialogForm(string text, string caption, MessageBoxButtons buttons,
             MessageBoxIcon icon, MessageBoxDefaultButton defaultButton) {
             this.icon = icon;
+            // Hier und nicht erst beim Anzeigen: Die Größe des Fensters richtet sich nach dem Text.
+            text = Services.L.T(text);
+            caption = Services.L.T(caption);
             Text = caption;
             EnableMinimizeButton = false;
             ShowInTaskbar = false;
@@ -152,7 +155,7 @@ namespace DataSend.UI {
             ThemedButton focusTarget = null;
             for (int i = definitions.Count - 1; i >= 0; i--) {
                 var button = new ThemedButton {
-                    Text = definitions[i].Key,
+                    Text = Services.L.T(definitions[i].Key),
                     DialogResult = definitions[i].Value,
                     Kind = i == defaultIndex ? ButtonKind.Primary : ButtonKind.Secondary,
                     Size = new Size(110, ButtonHeight),

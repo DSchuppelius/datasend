@@ -33,10 +33,10 @@ namespace DataSend {
 
         public WatchAgent(bool runLogonJobs) {
             var menu = new ContextMenuStrip { Renderer = new UI.ThemedMenuRenderer() };
-            menu.Items.Add("DataSend öffnen", null, (s, e) => OpenMainWindow());
-            menu.Items.Add("Jetzt nach neuen Dateien sehen", null, (s, e) => MarkAllDue(DateTime.Now));
+            menu.Items.Add(L.T("DataSend öffnen"), null, (s, e) => OpenMainWindow());
+            menu.Items.Add(L.T("Jetzt nach neuen Dateien sehen"), null, (s, e) => MarkAllDue(DateTime.Now));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Überwachung beenden", null, (s, e) => ExitThread());
+            menu.Items.Add(L.T("Überwachung beenden"), null, (s, e) => ExitThread());
 
             trayIcon = new NotifyIcon {
                 Icon = AppIcon.Load(),
@@ -124,7 +124,7 @@ namespace DataSend {
             }
             trayIcon.Text = jobs.Count == 0
                 ? "DataSend"
-                : Truncate($"DataSend – {jobs.Count} Auftrag/Aufträge, {folders} Ordner überwacht", 63);
+                : Truncate(L.T($"DataSend – {jobs.Count} Auftrag/Aufträge, {folders} Ordner überwacht"), 63);
             Logger.Info($"Überwachung: {jobs.Count} Aufträge, {folders} Ordner.", "WatchAgent");
         }
 
@@ -240,7 +240,7 @@ namespace DataSend {
                     () => runner.RunAsync(job, new RunOptions { Unattended = true }, null, shutdown.Token)).ConfigureAwait(true);
 
                 if (result.Status == RunStatus.Error && settings.NotifyOnError && !shutdown.IsCancellationRequested) {
-                    trayIcon.ShowBalloonTip(10000, $"DataSend: „{job.Name}“ fehlgeschlagen", Truncate(result.Message, 250), ToolTipIcon.Error);
+                    trayIcon.ShowBalloonTip(10000, L.T($"DataSend: „{job.Name}“ fehlgeschlagen"), Truncate(L.T(result.Message), 250), ToolTipIcon.Error);
                 }
             } catch (Exception ex) {
                 Logger.Error(ex, "WatchAgent.RunAsync");

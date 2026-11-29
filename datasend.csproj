@@ -11,7 +11,7 @@
     <ApplicationIcon>djs-ani.ico</ApplicationIcon>
     <!-- Wie DataClean: Die Oberfläche rechnet in festen Pixeln, Windows skaliert das Fenster. -->
     <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>DataSend</Product>
     <Description>Sendet festgelegte Dateien zeitgesteuert per E-Mail, FTP, SFTP, WebDAV, HTTP, S3, Azure, Dropbox, OneDrive, Google Drive oder in einen Ordner.</Description>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
@@ -22,6 +22,7 @@
     <EmbeddedResource Remove="DataSend.Tests\**" />
     <None Remove="DataSend.Tests\**" />
     <EmbeddedResource Include="djs-ani.ico" LogicalName="DataSend.app.ico" />
+    <EmbeddedResource Include="Lang\en.txt" LogicalName="DataSend.Lang.en.txt" />
     <InternalsVisibleTo Include="DataSend.Tests" />
   </ItemGroup>
 

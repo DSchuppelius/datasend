@@ -119,7 +119,7 @@ namespace DataSend.Pages {
 
         private void ShowDetails() {
             if (historyList.SelectedIndices.Count == 0) {
-                detailBox.Text = shown.Count == 0 ? "Noch keine Läufe." : "Einen Lauf auswählen, um Dateien und Hinweise zu sehen.";
+                detailBox.Text = L.T(shown.Count == 0 ? "Noch keine Läufe." : "Einen Lauf auswählen, um Dateien und Hinweise zu sehen.");
                 return;
             }
 
@@ -147,7 +147,7 @@ namespace DataSend.Pages {
                     text.AppendLine("  " + warning);
                 }
             }
-            detailBox.Text = text.ToString().TrimEnd();
+            detailBox.Text = L.T(text.ToString().TrimEnd());
         }
 
         private void OpenLogFolder() {
@@ -162,8 +162,8 @@ namespace DataSend.Pages {
 
         private void ExportCsv() {
             using (var dialog = new SaveFileDialog {
-                Title = "Verlauf exportieren",
-                Filter = "CSV-Datei (*.csv)|*.csv",
+                Title = L.T("Verlauf exportieren"),
+                Filter = L.T("CSV-Datei (*.csv)|*.csv"),
                 FileName = $"DataSend-Verlauf-{DateTime.Now:yyyy-MM-dd}.csv"
             }) {
                 if (dialog.ShowDialog(FindForm()) != DialogResult.OK) {
