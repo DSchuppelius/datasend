@@ -33,6 +33,7 @@ namespace DataSend.Services.Transfers {
                 case TransferKind.Dropbox: return new DropboxTransport();
                 case TransferKind.OneDrive: return new OneDriveTransport();
                 case TransferKind.GoogleDrive: return new GoogleDriveTransport();
+                case TransferKind.AzureBlob: return new AzureBlobTransport();
                 default: throw new NotSupportedException($"Für {kind} gibt es keine Dateiübertragung.");
             }
         }
@@ -48,14 +49,28 @@ namespace DataSend.Services.Transfers {
                 case TransferKind.Dropbox: return "Dropbox";
                 case TransferKind.OneDrive: return "OneDrive";
                 case TransferKind.GoogleDrive: return "Google Drive";
+                case TransferKind.AzureBlob: return "Azure";
                 default: return "E-Mail";
             }
         }
 
         /// <summary>Das Ziel eines Auftrags in einer Zeile, ohne Zugangsdaten.</summary>
         public static string Describe(SendJob job) {
-            TransferTarget target = job.Target;
+            if (job.ExtraTargets.Count == 0) {
+                return Describe(job, job.Target);
+            }
+            return string.Join(" + ", job.AllTargets().Select(t => Describe(job, t)));
+        }
+
+        public static string Describe(SendJob job, TransferTarget target) {
             switch (target.Kind) {
+                case TransferKind.AzureBlob: {
+                    string address = target.Host.Trim();
+                    int question = address.IndexOf('?');
+                    // Hinter dem Fragezeichen stünde das SAS-Token; das gehört nicht in den Verlauf.
+                    address = question >= 0 ? address.Substring(0, question) : address;
+                    return $"{address.TrimEnd('/')}/{target.Path.Trim().Replace('\\', '/').Trim('/')}".TrimEnd('/');
+                }
                 case TransferKind.Mail:
                     return string.Join("; ", MailAddresses.Split(job.To));
                 case TransferKind.Ftp:
@@ -139,6 +154,65 @@ namespace DataSend.Services.Transfers {
             get { return true; }
         }
 
+        /// <summary>
+        /// Größe der Datei am Ziel in Bytes; <c>null</c>, wenn das Ziel sie nicht verrät. Dient der
+        /// Prüfung nach dem Upload.
+        /// </summary>
+        protected virtual Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+            return Task.FromResult<long?>(null);
+        }
+
+        /// <summary>
+        /// Kennzeichnet das Ziel (Server und Ordner) für das Fortsetzen abgebrochener Uploads; leer
+        /// bei Zielen, die nicht fortsetzen können.
+        /// </summary>
+        protected virtual string ResumeScope {
+            get { return string.Empty; }
+        }
+
+        // Angefangene Uploads dieses Prozesses: Ziel → Stand der lokalen Datei. Nur wenn beides beim
+        // nächsten Versuch noch passt, darf an die halbe Datei am Ziel angehängt werden.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> StartedUploads =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+
+        private static string LocalState(string localPath) {
+            var info = new FileInfo(localPath);
+            return $"{info.LastWriteTimeUtc.Ticks}|{info.Length}";
+        }
+
+        /// <summary>
+        /// Während <see cref="PutAsync"/>: True, wenn ein früherer Versuch in diesem Prozess dieselbe,
+        /// unveränderte Datei an dieselbe Stelle begonnen hat – dann darf an den Rest am Ziel
+        /// angehängt werden. Sonst ist ein Rest von irgendwann und wird überschrieben.
+        /// </summary>
+        protected bool MayResume { get; private set; }
+
+        /// <summary>Tests merken damit einen begonnenen Upload vor, als wäre ein Versuch abgebrochen.</summary>
+        internal static void RememberStartedUpload(string resumeScope, string path, string localPath) {
+            StartedUploads[resumeScope + "|" + path] = LocalState(localPath);
+        }
+
+        private async Task PutAndVerifyAsync(string localPath, string path, CancellationToken cancellationToken) {
+            string key = ResumeScope + "|" + path;
+            string localState = LocalState(localPath);
+            MayResume = ResumeScope.Length > 0 && StartedUploads.TryGetValue(key, out string? started) && started == localState;
+            if (ResumeScope.Length > 0) {
+                StartedUploads[key] = localState;
+            }
+            await PutAsync(localPath, path, cancellationToken).ConfigureAwait(false);
+
+            if (target.VerifyUpload) {
+                long expected = new FileInfo(localPath).Length;
+                long? actual = await GetSizeAsync(path, cancellationToken).ConfigureAwait(false);
+                if (actual.HasValue && actual.Value != expected) {
+                    // Als Verbindungsfehler gemeldet, damit der Lauf es noch einmal versucht.
+                    throw new IOException(
+                        $"{Path.GetFileName(localPath)} ist unvollständig angekommen: {actual.Value} von {expected} Bytes.");
+                }
+            }
+            StartedUploads.TryRemove(key, out _);
+        }
+
         public abstract ValueTask DisposeAsync();
 
         public async Task<string?> UploadAsync(string localPath, string relativePath, CancellationToken cancellationToken) {
@@ -159,10 +233,10 @@ namespace DataSend.Services.Transfers {
 
             if (target.UseTempName && SupportsTempName) {
                 string temp = path + TempSuffix;
-                await PutAsync(localPath, temp, cancellationToken).ConfigureAwait(false);
+                await PutAndVerifyAsync(localPath, temp, cancellationToken).ConfigureAwait(false);
                 await MoveAsync(temp, path, cancellationToken).ConfigureAwait(false);
             } else {
-                await PutAsync(localPath, path, cancellationToken).ConfigureAwait(false);
+                await PutAndVerifyAsync(localPath, path, cancellationToken).ConfigureAwait(false);
             }
             return path;
         }
@@ -195,17 +269,74 @@ namespace DataSend.Services.Transfers {
             }
             string root = Path.GetFullPath(path);
             string? volume = Path.GetPathRoot(root);
+
+            // Freigabe mit eigenem Benutzer: für die Dauer des Laufs verbinden.
+            string? connectedShare = null;
+            if (!string.IsNullOrWhiteSpace(target.User) && !string.IsNullOrEmpty(volume) && volume.StartsWith(@"\\", StringComparison.Ordinal)) {
+                string share = volume.TrimEnd('\\');
+                NetworkShare.Connect(share, target.User.Trim(), SecureSettings.Decrypt(target.PasswordEncrypted));
+                connectedShare = share;
+            }
+
             if (!string.IsNullOrEmpty(volume) && !Directory.Exists(volume)) {
+                if (connectedShare != null) {
+                    NetworkShare.Disconnect(connectedShare);
+                }
                 throw new DirectoryNotFoundException($"Das Laufwerk oder die Freigabe ist nicht erreichbar: {volume}");
             }
-            return Task.FromResult<ITransferSession>(new Session(target, root));
+            return Task.FromResult<ITransferSession>(new Session(target, root, connectedShare));
+        }
+
+        /// <summary>Verbindet eine Netzwerkfreigabe mit Benutzer und Passwort, ohne Laufwerksbuchstaben.</summary>
+        internal static class NetworkShare {
+            [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private struct NetResource {
+                public int Scope;
+                public int Type;
+                public int DisplayType;
+                public int Usage;
+                public string? LocalName;
+                public string? RemoteName;
+                public string? Comment;
+                public string? Provider;
+            }
+
+            [System.Runtime.InteropServices.DllImport("mpr.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private static extern int WNetAddConnection2W(ref NetResource resource, string? password, string? user, int flags);
+
+            [System.Runtime.InteropServices.DllImport("mpr.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private static extern int WNetCancelConnection2W(string name, int flags, bool force);
+
+            public static void Connect(string share, string user, string password) {
+                var resource = new NetResource { Type = 1 /* RESOURCETYPE_DISK */, RemoteName = share };
+                int error = WNetAddConnection2W(ref resource, password, user, 0);
+                switch (error) {
+                    case 0:
+                        return;
+                    case 1219:
+                        // Windows erlaubt je Server nur eine Anmeldung zur selben Zeit.
+                        throw new InvalidOperationException(
+                            $"Zu {share} besteht schon eine Verbindung mit einem anderen Benutzer. Bitte diese trennen oder Benutzer und Passwort im Auftrag leer lassen.");
+                    case 86:
+                    case 1326:
+                        throw new UnauthorizedAccessException($"Die Freigabe {share} lehnt Benutzer oder Passwort ab.");
+                    default:
+                        throw new IOException($"Die Freigabe {share} ließ sich nicht verbinden: {new System.ComponentModel.Win32Exception(error).Message}");
+                }
+            }
+
+            public static void Disconnect(string share) {
+                WNetCancelConnection2W(share, 0, false);
+            }
         }
 
         private sealed class Session : FolderSessionBase {
             private readonly string root;
+            private readonly string? connectedShare;
 
-            public Session(TransferTarget target, string root) : base(target) {
+            public Session(TransferTarget target, string root, string? connectedShare) : base(target) {
                 this.root = root;
+                this.connectedShare = connectedShare;
             }
 
             private string Local(string path) {
@@ -214,6 +345,11 @@ namespace DataSend.Services.Transfers {
 
             protected override Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) {
                 return Task.FromResult(File.Exists(Local(path)));
+            }
+
+            protected override Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                var info = new FileInfo(Local(path));
+                return Task.FromResult<long?>(info.Exists ? info.Length : null);
             }
 
             protected override Task EnsureDirectoryAsync(string directory, CancellationToken cancellationToken) {
@@ -236,6 +372,9 @@ namespace DataSend.Services.Transfers {
             }
 
             public override ValueTask DisposeAsync() {
+                if (connectedShare != null) {
+                    NetworkShare.Disconnect(connectedShare);
+                }
                 return ValueTask.CompletedTask;
             }
         }

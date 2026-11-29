@@ -200,17 +200,65 @@ namespace DataSend.Models {
         public int RetryCount { get; set; } = 2;
         public int RetryDelaySeconds { get; set; } = 30;
 
+        // --- Weitere Ziele, Namen, Schutz, Befehle ---
+
+        /// <summary>
+        /// Zusätzliche Ziele neben <see cref="Target"/>. Der Lauf beliefert alle; als gesendet gilt
+        /// eine Datei erst, wenn sie überall angekommen ist.
+        /// </summary>
+        public List<TransferTarget> ExtraTargets { get; set; } = new List<TransferTarget>();
+
+        /// <summary>
+        /// Name der Datei am Ziel bzw. als Anhang, z. B. <c>{date:yyyy-MM-dd}_{name}{ext}</c>. Zu den
+        /// üblichen Platzhaltern kommen {name} (ohne Endung) und {ext} (mit Punkt). Leer = unverändert.
+        /// </summary>
+        public string NamePattern { get; set; } = string.Empty;
+
+        /// <summary>Passwort für das ZIP-Archiv (AES-256), mit DPAPI verschlüsselt; leer = kein Passwort.</summary>
+        public string ZipPasswordEncrypted { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Datei mit dem öffentlichen OpenPGP-Schlüssel des Empfängers. Ist sie angegeben, wird jede
+        /// Datei (bzw. das ZIP) vor dem Versand damit verschlüsselt und bekommt die Endung .pgp.
+        /// </summary>
+        public string PgpPublicKeyFile { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Nicht gesendete Dateien zusätzlich am Inhalt (SHA-256) erkennen: Eine umbenannte oder
+        /// verschobene, sonst unveränderte Datei geht dann nicht noch einmal raus.
+        /// </summary>
+        public bool DetectByContent { get; set; }
+
+        /// <summary>Befehlszeile, die vor dem Ermitteln der Dateien läuft; scheitert sie, endet der Lauf.</summary>
+        public string PreCommand { get; set; } = string.Empty;
+
+        /// <summary>Befehlszeile, die nach einem erfolgreichen Lauf läuft.</summary>
+        public string PostCommand { get; set; } = string.Empty;
+
+        public int CommandTimeoutSeconds { get; set; } = 300;
+
         public SendJob Clone() {
             var copy = (SendJob)MemberwiseClone();
             copy.Sources = new List<string>(Sources);
             copy.Schedule = Schedule.Clone();
             copy.Target = Target.Clone();
+            copy.ExtraTargets = ExtraTargets.Select(t => t.Clone()).ToList();
             return copy;
+        }
+
+        /// <summary>
+        /// Alle Ziele in der Reihenfolge der Belieferung: Übertragungen zuerst, die E-Mail zuletzt –
+        /// scheitert eine Übertragung, geht so keine E-Mail raus, die beim nächsten Versuch doppelt käme.
+        /// </summary>
+        public List<TransferTarget> AllTargets() {
+            var all = new List<TransferTarget> { Target };
+            all.AddRange(ExtraTargets);
+            return all.OrderBy(t => t.Kind == TransferKind.Mail ? 1 : 0).ToList();
         }
 
         /// <summary>True, wenn der Auftrag eine E-Mail sendet – als Ziel oder als Benachrichtigung.</summary>
         public bool SendsMail {
-            get { return Target.Kind == TransferKind.Mail || NotifyByMail; }
+            get { return Target.Kind == TransferKind.Mail || ExtraTargets.Any(t => t.Kind == TransferKind.Mail) || NotifyByMail; }
         }
     }
 }

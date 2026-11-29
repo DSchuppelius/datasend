@@ -108,6 +108,13 @@ namespace DataSend.Services.Transfers {
                 }
             }
 
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                using (var request = new HttpRequestMessage(HttpMethod.Head, WebClientFactory.Combine(baseUri, path)))
+                using (HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
+                    return response.IsSuccessStatusCode ? response.Content.Headers.ContentLength : null;
+                }
+            }
+
             // MKCOL legt nur eine Ebene an und antwortet mit 405, wenn es den Ordner schon gibt.
             protected override async Task EnsureDirectoryAsync(string directory, CancellationToken cancellationToken) {
                 var levels = new List<string> { string.Empty };

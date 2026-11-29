@@ -77,6 +77,14 @@ namespace DataSend.Services {
             IProgress<string>? progress, CancellationToken cancellationToken) {
             Validate(job);
 
+            if (!options.DryRun && !string.IsNullOrWhiteSpace(job.PreCommand)) {
+                progress?.Report("Befehl vor dem Lauf wird ausgeführt …");
+                CommandResult before = await CommandRunner.RunAsync(job.PreCommand, job, null, cancellationToken).ConfigureAwait(false);
+                if (before.ExitCode != 0) {
+                    throw new InvalidOperationException($"Der Befehl vor dem Lauf ist gescheitert ({before.Describe()}). Es wurde nichts gesendet.");
+                }
+            }
+
             progress?.Report("Dateien werden ermittelt …");
             JobState state = JobStateStore.Get(job.Id);
             CollectResult collected = FileCollector.Collect(job, state, start);
@@ -84,20 +92,117 @@ namespace DataSend.Services {
 
             string tempDirectory = Path.Combine(Path.GetTempPath(), "DataSend", Guid.NewGuid().ToString("N"));
             try {
-                if (job.Target.Kind == TransferKind.Mail) {
-                    await SendByMailAsync(job, options, entry, start, collected.Files, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
+                List<TransferTarget> targets = job.AllTargets();
+                // Ohne Dateien entscheidet das letzte Ziel (die E-Mail, wenn es eine gibt), was geschieht.
+                if (targets.Count == 1 || collected.Files.Count == 0) {
+                    TransferTarget only = targets[targets.Count - 1];
+                    if (only.Kind == TransferKind.Mail) {
+                        await SendByMailAsync(job, options, entry, start, collected.Files, tempDirectory, false, progress, cancellationToken).ConfigureAwait(false);
+                    } else {
+                        await TransferAsync(job, only, options, entry, start, collected.Files, tempDirectory, false, progress, cancellationToken).ConfigureAwait(false);
+                    }
                 } else {
-                    await TransferAsync(job, options, entry, start, collected.Files, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
+                    await DeliverToAllAsync(job, targets, options, entry, start, collected.Files, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
                 }
             } finally {
                 TryDeleteDirectory(tempDirectory);
+            }
+
+            bool succeeded = entry.Status == RunStatus.Success || entry.Status == RunStatus.Warning;
+            if (!options.DryRun && succeeded && !string.IsNullOrWhiteSpace(job.PostCommand)) {
+                progress?.Report("Befehl nach dem Lauf wird ausgeführt …");
+                CommandResult after = await CommandRunner.RunAsync(job.PostCommand, job, entry, cancellationToken).ConfigureAwait(false);
+                if (after.ExitCode != 0) {
+                    entry.Warnings.Add($"Die Dateien sind raus, aber der Befehl nach dem Lauf ist gescheitert ({after.Describe()}).");
+                    entry.Status = RunStatus.Warning;
+                }
+            }
+        }
+
+        // --- Mehrere Ziele ---
+
+        /// <summary>
+        /// Beliefert jedes Ziel der Reihe nach. Als gesendet gilt nur, was überall angekommen ist;
+        /// bricht ein Ziel ab, kommen die Dateien beim nächsten Lauf für alle Ziele wieder.
+        /// </summary>
+        private async Task DeliverToAllAsync(SendJob job, List<TransferTarget> targets, RunOptions options, RunHistoryEntry entry, DateTime start,
+            List<CollectedFile> files, string tempDirectory, IProgress<string>? progress, CancellationToken cancellationToken) {
+            HashSet<string>? everywhere = null;
+            string? failure = null;
+
+            for (int i = 0; i < targets.Count; i++) {
+                TransferTarget target = targets[i];
+                string label = $"Ziel {i + 1} ({FileTransports.KindName(target.Kind)})";
+                var part = new RunHistoryEntry { Recipients = FileTransports.Describe(job, target) };
+                string partTemp = Path.Combine(tempDirectory, "ziel" + (i + 1));
+
+                if (target.Kind == TransferKind.Mail) {
+                    await SendByMailAsync(job, options, part, start, files, partTemp, true, progress, cancellationToken).ConfigureAwait(false);
+                } else {
+                    await TransferAsync(job, target, options, part, start, files, partTemp, true, progress, cancellationToken).ConfigureAwait(false);
+                }
+
+                entry.Warnings.AddRange(part.Warnings.Select(w => options.DryRun ? w : $"{label}: {w}"));
+                entry.MailCount += part.MailCount;
+                if (part.Status == RunStatus.Error) {
+                    failure = $"{label}: {part.Message}";
+                    everywhere = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    break;
+                }
+                var delivered = new HashSet<string>(part.Files, StringComparer.OrdinalIgnoreCase);
+                if (everywhere == null) {
+                    everywhere = delivered;
+                } else {
+                    everywhere.IntersectWith(delivered);
+                }
+            }
+
+            List<CollectedFile> sent = files.Where(f => everywhere != null && everywhere.Contains(f.Path)).ToList();
+            entry.Files = sent.Select(f => f.Path).ToList();
+            entry.TotalBytes = sent.Sum(f => f.Size);
+
+            if (options.DryRun) {
+                entry.Status = RunStatus.Success;
+                entry.Message = $"Vorschau: {files.Count} Datei(en) würden an {targets.Count} Ziele gehen, {ByteFormatter.Format(files.Sum(f => f.Size))}.";
+                return;
+            }
+
+            bool degraded = Finish(job, entry, start, sent, done: sent.Count > 0, failure, progress);
+            if (failure != null) {
+                return;
+            }
+            if (job.NotifyByMail && !targets.Any(t => t.Kind == TransferKind.Mail)) {
+                var context = new PlaceholderContext { JobName = job.Name, Now = start, Files = files };
+                degraded |= !await NotifyAsync(job, entry, context, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
+            }
+            entry.Status = degraded ? RunStatus.Warning : RunStatus.Success;
+            entry.Message = $"{sent.Count} Datei(en) an {targets.Count} Ziele übertragen, {ByteFormatter.Format(entry.TotalBytes)}.";
+        }
+
+        /// <returns>False, wenn die Benachrichtigung nicht rausging; der Lauf gilt dann als Erfolg mit Hinweis.</returns>
+        private async Task<bool> NotifyAsync(SendJob job, RunHistoryEntry entry, PlaceholderContext context, string tempDirectory,
+            IProgress<string>? progress, CancellationToken cancellationToken) {
+            progress?.Report("Benachrichtigung wird gesendet …");
+            try {
+                await SendWithRetryAsync(job, BuildMail(job, context, tempDirectory, attach: false), "Benachrichtigung", progress, cancellationToken)
+                    .ConfigureAwait(false);
+                entry.MailCount++;
+                return true;
+            } catch (Exception ex) when (!(ex is OperationCanceledException)) {
+                Logger.Error(ex, "JobRunner.Notify");
+                entry.Warnings.Add($"Die Dateien sind übertragen, aber die Benachrichtigung ging nicht raus: {Describe(ex)}");
+                return false;
             }
         }
 
         // --- Versand per E-Mail ---
 
+        /// <param name="partial">
+        /// Eines von mehreren Zielen: nur abliefern und im Eintrag vermerken, was raus ist. Merken,
+        /// Nachbereiten und Benachrichtigen geschieht dann einmal für alle Ziele.
+        /// </param>
         private async Task SendByMailAsync(SendJob job, RunOptions options, RunHistoryEntry entry, DateTime start,
-            List<CollectedFile> collected, string tempDirectory, IProgress<string>? progress, CancellationToken cancellationToken) {
+            List<CollectedFile> collected, string tempDirectory, bool partial, IProgress<string>? progress, CancellationToken cancellationToken) {
             long maxBytes = job.MaxTotalSizeMb > 0 ? job.MaxTotalSizeMb * 1024L * 1024L : 0;
             List<List<CollectedFile>> parts = AttachmentPlanner.Plan(collected, maxBytes, job.SplitWhenTooLarge, entry.Warnings);
 
@@ -158,8 +263,10 @@ namespace DataSend.Services {
                 return;
             }
 
-            bool degraded = Finish(job, entry, start, sent, done: entry.MailCount > 0, failure, progress);
+            bool degraded = !partial && Finish(job, entry, start, sent, done: entry.MailCount > 0, failure, progress);
             if (failure != null) {
+                entry.Status = RunStatus.Error;
+                entry.Message = failure;
                 return;
             }
             entry.Status = degraded ? RunStatus.Warning : RunStatus.Success;
@@ -176,9 +283,8 @@ namespace DataSend.Services {
             public List<CollectedFile> Sources = new List<CollectedFile>();
         }
 
-        private async Task TransferAsync(SendJob job, RunOptions options, RunHistoryEntry entry, DateTime start,
-            List<CollectedFile> files, string tempDirectory, IProgress<string>? progress, CancellationToken cancellationToken) {
-            TransferTarget target = job.Target;
+        private async Task TransferAsync(SendJob job, TransferTarget target, RunOptions options, RunHistoryEntry entry, DateTime start,
+            List<CollectedFile> files, string tempDirectory, bool partial, IProgress<string>? progress, CancellationToken cancellationToken) {
             string kindName = FileTransports.KindName(target.Kind);
             var context = new PlaceholderContext { JobName = job.Name, Now = start, Files = files };
 
@@ -201,7 +307,7 @@ namespace DataSend.Services {
             }
 
             string path = PlaceholderFormatter.ExpandPath(target.Path.Trim().Trim('"'), start, job.Name);
-            List<TransferItem> items = BuildTransferItems(job, context, tempDirectory, pack: !options.DryRun);
+            List<TransferItem> items = BuildTransferItems(job, target, context, tempDirectory, pack: !options.DryRun);
 
             if (options.DryRun) {
                 entry.Files = files.Select(f => f.Path).ToList();
@@ -267,22 +373,15 @@ namespace DataSend.Services {
             entry.Files = sent.Select(f => f.Path).ToList();
             entry.TotalBytes = sent.Sum(f => f.Size);
 
-            bool degraded = Finish(job, entry, start, sent, done: sent.Count > 0, failure, progress);
+            bool degraded = !partial && Finish(job, entry, start, sent, done: sent.Count > 0, failure, progress);
             if (failure != null) {
+                entry.Status = RunStatus.Error;
+                entry.Message = failure;
                 return;
             }
 
-            if (job.NotifyByMail) {
-                progress?.Report("Benachrichtigung wird gesendet …");
-                try {
-                    await SendWithRetryAsync(job, BuildMail(job, context, tempDirectory, attach: false), "Benachrichtigung", progress, cancellationToken)
-                        .ConfigureAwait(false);
-                    entry.MailCount = 1;
-                } catch (Exception ex) when (!(ex is OperationCanceledException)) {
-                    Logger.Error(ex, "JobRunner.Notify");
-                    entry.Warnings.Add($"Die Dateien sind übertragen, aber die Benachrichtigung ging nicht raus: {Describe(ex)}");
-                    degraded = true;
-                }
+            if (job.NotifyByMail && !partial) {
+                degraded |= !await NotifyAsync(job, entry, context, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
             }
 
             entry.Status = degraded ? RunStatus.Warning : RunStatus.Success;
@@ -290,32 +389,71 @@ namespace DataSend.Services {
         }
 
         // Je Datei ein Eintrag mit ihrem Platz am Ziel – oder ein einziger für das ZIP-Archiv.
-        private static List<TransferItem> BuildTransferItems(SendJob job, PlaceholderContext context, string tempDirectory, bool pack) {
+        private static List<TransferItem> BuildTransferItems(SendJob job, TransferTarget target, PlaceholderContext context, string tempDirectory, bool pack) {
             var items = new List<TransferItem>();
             if (job.ZipAttachments) {
                 string zipName = ZipFileName(job, context);
                 string zipPath = Path.Combine(tempDirectory, zipName);
                 if (pack) {
                     Directory.CreateDirectory(tempDirectory);
-                    CreateZip(zipPath, context.Files);
+                    CreateZip(zipPath, job, context);
                 }
                 items.Add(new TransferItem { LocalPath = zipPath, RelativePath = zipName, Sources = context.Files.ToList() });
-                return items;
+            } else {
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (CollectedFile file in context.Files) {
+                    string name = OutputName(job, file, context);
+                    string relative = target.KeepFolderStructure ? file.RelativePath.Replace('\\', '/') : file.Name;
+                    int slash = relative.LastIndexOf('/');
+                    string directory = slash < 0 ? string.Empty : relative.Substring(0, slash + 1);
+                    // Eindeutig je Ordner: gleichnamige Dateien aus verschiedenen Quellen überschreiben sich nicht.
+                    string candidate = directory + name;
+                    for (int i = 2; !used.Add(candidate); i++) {
+                        candidate = $"{directory}{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}";
+                    }
+                    items.Add(new TransferItem { LocalPath = file.Path, RelativePath = candidate, Sources = new List<CollectedFile> { file } });
+                }
             }
 
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (CollectedFile file in context.Files) {
-                string relative = job.Target.KeepFolderStructure ? file.RelativePath.Replace('\\', '/') : file.Name;
-                int slash = relative.LastIndexOf('/');
-                string directory = slash < 0 ? string.Empty : relative.Substring(0, slash + 1);
-                // Eindeutig je Ordner: gleichnamige Dateien aus verschiedenen Quellen überschreiben sich nicht.
-                string candidate = relative;
-                for (int i = 2; !used.Add(candidate); i++) {
-                    candidate = $"{directory}{Path.GetFileNameWithoutExtension(file.Name)} ({i}){Path.GetExtension(file.Name)}";
+            if (UsesPgp(job)) {
+                for (int i = 0; i < items.Count; i++) {
+                    TransferItem item = items[i];
+                    if (pack) {
+                        item.LocalPath = EncryptToTemp(job, item.LocalPath, Path.GetFileName(item.RelativePath), tempDirectory, i);
+                    }
+                    item.RelativePath += PgpEncryption.Extension;
                 }
-                items.Add(new TransferItem { LocalPath = file.Path, RelativePath = candidate, Sources = new List<CollectedFile> { file } });
             }
             return items;
+        }
+
+        private static bool UsesPgp(SendJob job) {
+            return !string.IsNullOrWhiteSpace(job.PgpPublicKeyFile);
+        }
+
+        /// <summary>Verschlüsselt eine Datei für den Empfänger; das Original bleibt unberührt.</summary>
+        private static string EncryptToTemp(SendJob job, string path, string name, string tempDirectory, int index) {
+            string directory = Path.Combine(tempDirectory, "pgp", index.ToString());
+            Directory.CreateDirectory(directory);
+            string encrypted = Path.Combine(directory, name + PgpEncryption.Extension);
+            PgpEncryption.EncryptFile(path, encrypted, name, Environment.ExpandEnvironmentVariables(job.PgpPublicKeyFile.Trim().Trim('"')));
+            return encrypted;
+        }
+
+        /// <summary>Name der Datei am Ziel bzw. als Anhang: nach dem Namensmuster des Auftrags oder unverändert.</summary>
+        internal static string OutputName(SendJob job, CollectedFile file, PlaceholderContext context) {
+            if (string.IsNullOrWhiteSpace(job.NamePattern)) {
+                return file.Name;
+            }
+            var withFile = new PlaceholderContext {
+                JobName = context.JobName, Now = context.Now, Files = context.Files, Part = context.Part, PartCount = context.PartCount, Current = file
+            };
+            string name = PlaceholderFormatter.Format(job.NamePattern.Trim(), withFile).Trim();
+            foreach (char invalid in Path.GetInvalidFileNameChars()) {
+                name = name.Replace(invalid, '_');
+            }
+            // Ein Muster, das nichts übrig lässt, soll keine namenlose Datei erzeugen.
+            return name.Trim('.', ' ').Length == 0 ? file.Name : name;
         }
 
         private static async Task DisposeQuietlyAsync(ITransferSession session) {
@@ -341,10 +479,12 @@ namespace DataSend.Services {
             if (done) {
                 progress?.Report("Dateien werden nachbereitet …");
                 var fingerprints = sent.Select(f => new KeyValuePair<string, string>(f.Path, f.Fingerprint)).ToList();
+                // Die Prüfsummen müssen vor dem Verschieben oder Löschen gelesen sein.
+                List<string>? hashes = job.DetectByContent ? sent.Select(f => f.ContentHash).Where(h => h.Length > 0).ToList() : null;
                 if (failure == null) {
-                    JobStateStore.RecordSuccess(job.Id, start.ToUniversalTime(), fingerprints);
+                    JobStateStore.RecordSuccess(job.Id, start.ToUniversalTime(), fingerprints, hashes);
                 } else {
-                    JobStateStore.MarkSent(job.Id, fingerprints);
+                    JobStateStore.MarkSent(job.Id, fingerprints, hashes);
                 }
                 degraded = !ApplyAfterSend(job, sent, start, entry.Warnings);
             }
@@ -372,9 +512,18 @@ namespace DataSend.Services {
                 }
             }
             // Bei den übrigen Zielen ist ein leerer Pfad der Hauptordner.
-            bool needsPath = job.Target.Kind == TransferKind.Folder || job.Target.Kind == TransferKind.WebDav || job.Target.Kind == TransferKind.Http;
-            if (needsPath && string.IsNullOrWhiteSpace(job.Target.Path)) {
-                throw new InvalidOperationException("Für die Übertragung fehlt das Ziel (Ordner bzw. Adresse).");
+            foreach (TransferTarget target in job.AllTargets()) {
+                bool needsPath = target.Kind == TransferKind.Folder || target.Kind == TransferKind.WebDav || target.Kind == TransferKind.Http;
+                if (needsPath && string.IsNullOrWhiteSpace(target.Path)) {
+                    throw new InvalidOperationException("Für die Übertragung fehlt das Ziel (Ordner bzw. Adresse).");
+                }
+            }
+            if (job.AllTargets().Count(t => t.Kind == TransferKind.Mail) > 1) {
+                throw new InvalidOperationException("Ein Auftrag kann nur ein E-Mail-Ziel haben; Empfänger und Text gibt es je Auftrag einmal.");
+            }
+            if (UsesPgp(job)) {
+                // Früh prüfen: Ein unlesbarer Schlüssel soll auffallen, bevor Verbindungen aufgebaut werden.
+                PgpEncryption.ReadEncryptionKey(Environment.ExpandEnvironmentVariables(job.PgpPublicKeyFile.Trim().Trim('"')));
             }
             if (job.AfterSend == AfterSendAction.Move && string.IsNullOrWhiteSpace(job.ArchiveFolder)) {
                 throw new InvalidOperationException("Für das Verschieben nach dem Versand fehlt der Archivordner.");
@@ -413,12 +562,20 @@ namespace DataSend.Services {
                 string zipName = ZipFileName(job, context);
                 Directory.CreateDirectory(tempDirectory);
                 string zipPath = Path.Combine(tempDirectory, $"{context.Part}_{zipName}");
-                CreateZip(zipPath, context.Files);
+                CreateZip(zipPath, job, context);
                 mail.Attachments.Add(new MailAttachment(zipPath, zipName));
             } else {
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (CollectedFile file in context.Files) {
-                    mail.Attachments.Add(new MailAttachment(file.Path, UniqueName(file.Name, names)));
+                    mail.Attachments.Add(new MailAttachment(file.Path, UniqueName(OutputName(job, file, context), names)));
+                }
+            }
+
+            if (UsesPgp(job)) {
+                string pgpDirectory = Path.Combine(tempDirectory, "mail" + context.Part);
+                for (int i = 0; i < mail.Attachments.Count; i++) {
+                    MailAttachment plain = mail.Attachments[i];
+                    mail.Attachments[i] = new MailAttachment(EncryptToTemp(job, plain.Path, plain.Name, pgpDirectory, i), plain.Name + PgpEncryption.Extension);
                 }
             }
             return mail;
@@ -441,11 +598,35 @@ namespace DataSend.Services {
             return name + ".zip";
         }
 
-        private static void CreateZip(string zipPath, IReadOnlyList<CollectedFile> files) {
+        private static void CreateZip(string zipPath, SendJob job, PlaceholderContext context) {
+            IReadOnlyList<CollectedFile> files = context.Files;
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string password = SecureSettings.Decrypt(job.ZipPasswordEncrypted);
+
+            if (password.Length > 0) {
+                // Die ZIP-Unterstützung von .NET kann nicht verschlüsseln; AES-256 liefert SharpZipLib.
+                using (var zip = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(File.Create(zipPath))) {
+                    zip.SetLevel(9);
+                    zip.Password = password;
+                    foreach (CollectedFile file in files) {
+                        var zipEntry = new ICSharpCode.SharpZipLib.Zip.ZipEntry(UniqueName(OutputName(job, file, context), names)) {
+                            DateTime = file.LastWriteUtc.ToLocalTime(),
+                            AESKeySize = 256,
+                            IsUnicodeText = true
+                        };
+                        zip.PutNextEntry(zipEntry);
+                        using (var source = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                            source.CopyTo(zip);
+                        }
+                        zip.CloseEntry();
+                    }
+                }
+                return;
+            }
+
             using (ZipArchive archive = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
                 foreach (CollectedFile file in files) {
-                    ZipArchiveEntry zipEntry = archive.CreateEntry(UniqueName(file.Name, names), CompressionLevel.Optimal);
+                    ZipArchiveEntry zipEntry = archive.CreateEntry(UniqueName(OutputName(job, file, context), names), CompressionLevel.Optimal);
                     zipEntry.LastWriteTime = file.LastWriteUtc.ToLocalTime();
                     using (Stream target = zipEntry.Open())
                     using (var source = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {

@@ -110,6 +110,48 @@ namespace DataSend.Tests {
             await ExerciseAsync(new SftpTransport(), Target(TransferKind.Sftp, 2222), string.Empty, Path.Combine(serverRoot, "sftp"));
         }
 
+        // Ein halber Upload aus einem abgebrochenen Versuch: Der nächste hängt nur den Rest an.
+        private async Task ResumeAsync(IFileTransport transport, TransferTarget target, string scope, string localFolder) {
+            string name = Guid.NewGuid().ToString("N").Substring(0, 8) + ".bin";
+            string local = Path.Combine(Files, name);
+            var data = new byte[300000];
+            new Random(7).NextBytes(data);
+            File.WriteAllBytes(local, data);
+
+            Directory.CreateDirectory(localFolder);
+            string partial = Path.Combine(localFolder, name + ".part");
+            File.WriteAllBytes(partial, data.Take(120000).ToArray());
+            FolderSessionBase.RememberStartedUpload(scope, name + ".part", local);
+
+            target.UseTempName = true;
+            await using (ITransferSession session = await transport.OpenAsync(target, "/fortsetzen", CancellationToken.None)) {
+                await session.UploadAsync(local, name, CancellationToken.None);
+            }
+            CollectionAssert.AreEqual(data, File.ReadAllBytes(Path.Combine(localFolder, name)));
+
+            // Ein Rest, den dieser Prozess nicht selbst begonnen hat, wird nicht fortgesetzt, sondern ersetzt.
+            string other = Guid.NewGuid().ToString("N").Substring(0, 8) + ".bin";
+            string otherLocal = Path.Combine(Files, other);
+            File.WriteAllBytes(otherLocal, data);
+            File.WriteAllBytes(Path.Combine(localFolder, other + ".part"), new byte[5000]);
+            await using (ITransferSession session = await transport.OpenAsync(target, "/fortsetzen", CancellationToken.None)) {
+                await session.UploadAsync(otherLocal, other, CancellationToken.None);
+            }
+            CollectionAssert.AreEqual(data, File.ReadAllBytes(Path.Combine(localFolder, other)));
+        }
+
+        [TestMethod]
+        public async Task Ftp_ResumesInterruptedUpload() {
+            await ResumeAsync(new FtpTransport(), Target(TransferKind.Ftp, 2121), "ftp|127.0.0.1|2121|u|/fortsetzen",
+                Path.Combine(serverRoot, "ftp", "fortsetzen"));
+        }
+
+        [TestMethod]
+        public async Task Sftp_ResumesInterruptedUpload() {
+            await ResumeAsync(new SftpTransport(), Target(TransferKind.Sftp, 2222), "sftp|127.0.0.1|2222|u|/fortsetzen",
+                Path.Combine(serverRoot, "sftp", "fortsetzen"));
+        }
+
         [TestMethod]
         public async Task Sftp_WrongPassword_IsAuthenticationError() {
             await Assert.ThrowsAsync<Renci.SshNet.Common.SshAuthenticationException>(

@@ -92,6 +92,16 @@ namespace DataSend.Services.Transfers {
                 }
             }
 
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                try {
+                    GetObjectMetadataResponse metadata = await client.GetObjectMetadataAsync(bucket, Key(path), cancellationToken).ConfigureAwait(false);
+                    return metadata.ContentLength;
+                } catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.Forbidden) {
+                    // Schlüssel, die nur schreiben dürfen, können nicht nachsehen.
+                    return null;
+                }
+            }
+
             // S3 kennt keine Ordner; der Schrägstrich im Schlüssel genügt.
             protected override Task EnsureDirectoryAsync(string directory, CancellationToken cancellationToken) {
                 return Task.CompletedTask;
@@ -179,18 +189,28 @@ namespace DataSend.Services.Transfers {
             }
 
             protected override async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) {
+                return await MetadataAsync(path, cancellationToken).ConfigureAwait(false) != null;
+            }
+
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                string? body = await MetadataAsync(path, cancellationToken).ConfigureAwait(false);
+                return body == null ? null : CloudHttp.Number(body, "size");
+            }
+
+            /// <returns>Die Angaben zur Datei als JSON; <c>null</c>, wenn es sie nicht gibt.</returns>
+            private async Task<string?> MetadataAsync(string path, CancellationToken cancellationToken) {
                 using (HttpRequestMessage request = Request(CloudEndpoints.DropboxApi + "/2/files/get_metadata")) {
                     request.Content = new StringContent(Arg(new { path = Remote(path) }), Encoding.UTF8, "application/json");
                     using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
                         if (response.StatusCode == HttpStatusCode.Conflict) {
                             string body = await CloudHttp.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                             if (body.Contains("not_found", StringComparison.Ordinal)) {
-                                return false;
+                                return null;
                             }
                             throw new HttpRequestException($"Dropbox-Datei prüfen: {body}", null, response.StatusCode);
                         }
                         await CloudHttp.ThrowUnlessSuccessAsync(response, "Dropbox-Datei prüfen", cancellationToken).ConfigureAwait(false);
-                        return true;
+                        return await CloudHttp.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -366,13 +386,25 @@ namespace DataSend.Services.Transfers {
                 }
             }
 
+            // Größe der zuletzt gefundenen Datei, wie Drive sie nennt (als Text).
+            private long? foundSize;
+
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                (string directory, string name) = Split(Full(path));
+                string? parentId = await ResolveFolderAsync(directory, create: false, cancellationToken).ConfigureAwait(false);
+                if (parentId == null || await FindAsync(parentId, name, folder: false, cancellationToken).ConfigureAwait(false) == null) {
+                    return null;
+                }
+                return foundSize;
+            }
+
             /// <summary>Sucht in einem Ordner nach einem Namen; bei mehreren gleichnamigen gilt der erste.</summary>
             private async Task<string?> FindAsync(string parentId, string name, bool folder, CancellationToken cancellationToken) {
                 // In Suchausdrücken werden \ und ' mit einem \ maskiert.
                 string escaped = name.Replace("\\", "\\\\").Replace("'", "\\'");
                 string query = $"name = '{escaped}' and '{parentId}' in parents and mimeType {(folder ? "=" : "!=")} '{FolderType}' and trashed = false";
                 string body = await SendAsync(
-                    Request(HttpMethod.Get, $"{CloudEndpoints.GoogleDrive}/files?q={Uri.EscapeDataString(query)}&fields=files(id)&pageSize=10" +
+                    Request(HttpMethod.Get, $"{CloudEndpoints.GoogleDrive}/files?q={Uri.EscapeDataString(query)}&fields=files(id,size)&pageSize=10" +
                                             $"&{AllDrives}&includeItemsFromAllDrives=true"),
                     "Google Drive durchsuchen", cancellationToken).ConfigureAwait(false);
                 using (JsonDocument json = JsonDocument.Parse(body)) {
@@ -380,6 +412,7 @@ namespace DataSend.Services.Transfers {
                         foreach (JsonElement file in files.EnumerateArray()) {
                             string id = TokenResponse.Text(file, "id");
                             if (id.Length > 0) {
+                                foundSize = long.TryParse(TokenResponse.Text(file, "size"), out long size) ? size : null;
                                 return id;
                             }
                         }
@@ -607,6 +640,16 @@ namespace DataSend.Services.Transfers {
 
             protected override Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) {
                 return ItemExistsAsync(Full(path), cancellationToken);
+            }
+
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                using (HttpRequestMessage request = Request(HttpMethod.Get, ItemUrl(Full(path)) + "?$select=id,size"))
+                using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
+                    if (!response.IsSuccessStatusCode) {
+                        return null;
+                    }
+                    return CloudHttp.Number(await CloudHttp.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false), "size");
+                }
             }
 
             // Ordner entstehen Ebene für Ebene; ein schon vorhandener meldet sich mit 409.

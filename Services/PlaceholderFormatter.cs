@@ -13,6 +13,9 @@ namespace DataSend.Services {
         /// <summary>Nummer dieser E-Mail, wenn die Dateien auf mehrere verteilt sind.</summary>
         public int Part { get; set; } = 1;
         public int PartCount { get; set; } = 1;
+
+        /// <summary>Die Datei, um deren Namen es gerade geht; nur beim Namensmuster gesetzt.</summary>
+        public CollectedFile? Current { get; set; }
     }
 
     /// <summary>
@@ -93,6 +96,9 @@ namespace DataSend.Services {
                     case "parts": return context.PartCount.ToString(culture);
                     case "computer": return Environment.MachineName;
                     case "user": return Environment.UserName;
+                    case "name": return context.Current == null ? null : Path.GetFileNameWithoutExtension(context.Current.Name);
+                    case "ext": return context.Current == null ? null : Path.GetExtension(context.Current.Name);
+                    case "filedate": return context.Current?.LastWriteUtc.ToLocalTime().ToString(format ?? "yyyy-MM-dd", culture);
                     default: return null;
                 }
             } catch (FormatException) {

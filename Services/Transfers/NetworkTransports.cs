@@ -42,9 +42,21 @@ namespace DataSend.Services.Transfers {
             private readonly AsyncFtpClient client;
             private readonly string root;
 
+            private readonly string resumeScope;
+
             public Session(TransferTarget target, AsyncFtpClient client, string path) : base(target) {
                 this.client = client;
                 root = "/" + path.Replace('\\', '/').Trim('/');
+                resumeScope = $"ftp|{target.Host.Trim()}|{target.Port}|{target.User.Trim()}|{root}";
+            }
+
+            protected override string ResumeScope {
+                get { return resumeScope; }
+            }
+
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                long size = await client.GetFileSize(Remote(path), -1, cancellationToken).ConfigureAwait(false);
+                return size >= 0 ? size : null;
             }
 
             private string Remote(string path) {
@@ -63,7 +75,9 @@ namespace DataSend.Services.Transfers {
             }
 
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
-                FtpStatus status = await client.UploadFile(localPath, Remote(path), FtpRemoteExists.Overwrite, false, FtpVerify.None, null, cancellationToken)
+                // Fortsetzen hängt an, was nach einem abgebrochenen Versuch noch fehlt.
+                FtpRemoteExists existing = MayResume ? FtpRemoteExists.Resume : FtpRemoteExists.Overwrite;
+                FtpStatus status = await client.UploadFile(localPath, Remote(path), existing, false, FtpVerify.None, null, cancellationToken)
                     .ConfigureAwait(false);
                 if (status != FtpStatus.Success) {
                     throw new IOException($"Der FTP-Server hat die Datei nicht angenommen: {Path.GetFileName(localPath)}");
@@ -173,6 +187,21 @@ namespace DataSend.Services.Transfers {
                     root = "/";
                 }
                 Info = info;
+                resumeScope = $"sftp|{target.Host.Trim()}|{target.Port}|{target.User.Trim()}|{root}";
+            }
+
+            private readonly string resumeScope;
+
+            protected override string ResumeScope {
+                get { return resumeScope; }
+            }
+
+            protected override async Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) {
+                string remote = Remote(path);
+                if (!await client.ExistsAsync(remote, cancellationToken).ConfigureAwait(false)) {
+                    return null;
+                }
+                return client.GetAttributes(remote).Size;
             }
 
             private string Remote(string path) {
@@ -203,8 +232,20 @@ namespace DataSend.Services.Transfers {
             }
 
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
+                string remote = Remote(path);
                 using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)) {
-                    await client.UploadFileAsync(source, Remote(path), true, null, cancellationToken).ConfigureAwait(false);
+                    if (MayResume && await client.ExistsAsync(remote, cancellationToken).ConfigureAwait(false)) {
+                        long done = client.GetAttributes(remote).Size;
+                        if (done > 0 && done <= source.Length) {
+                            // Fortsetzen: nur anhängen, was nach dem abgebrochenen Versuch noch fehlt.
+                            source.Position = done;
+                            using (Renci.SshNet.Sftp.SftpFileStream append = client.Open(remote, FileMode.Append, FileAccess.Write)) {
+                                await source.CopyToAsync(append, 81920, cancellationToken).ConfigureAwait(false);
+                            }
+                            return;
+                        }
+                    }
+                    await client.UploadFileAsync(source, remote, true, null, cancellationToken).ConfigureAwait(false);
                 }
             }
 

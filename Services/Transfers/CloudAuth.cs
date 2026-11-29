@@ -48,6 +48,19 @@ namespace DataSend.Services.Transfers {
             }
         }
 
+        /// <summary>Liest eine Zahl aus der obersten Ebene einer JSON-Antwort; <c>null</c>, wenn sie fehlt.</summary>
+        public static long? Number(string json, string name) {
+            try {
+                using (JsonDocument document = JsonDocument.Parse(json)) {
+                    return document.RootElement.ValueKind == JsonValueKind.Object
+                        && document.RootElement.TryGetProperty(name, out JsonElement value)
+                        && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+                }
+            } catch (JsonException) {
+                return null;
+            }
+        }
+
         /// <summary>Macht aus einer Fehlantwort eine Ausnahme, die der Lauf richtig einordnet.</summary>
         public static async Task ThrowUnlessSuccessAsync(HttpResponseMessage response, string action, CancellationToken cancellationToken) {
             if (response.IsSuccessStatusCode) {

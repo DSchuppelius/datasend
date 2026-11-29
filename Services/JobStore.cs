@@ -58,7 +58,10 @@ namespace DataSend.Services {
             // Passwörter sind an dieses Windows-Konto gebunden und anderswo wertlos; sie bleiben hier.
             List<SendJob> copies = jobs.Select(j => j.Clone()).ToList();
             foreach (SendJob copy in copies) {
-                copy.Target.PasswordEncrypted = string.Empty;
+                foreach (TransferTarget target in copy.AllTargets()) {
+                    target.PasswordEncrypted = string.Empty;
+                }
+                copy.ZipPasswordEncrypted = string.Empty;
             }
             JsonStore.Write(path, copies);
         }
@@ -82,6 +85,9 @@ namespace DataSend.Services {
 
         /// <summary>Gesendete Dateien: Pfad → Fingerabdruck aus Änderungszeit und Größe.</summary>
         public Dictionary<string, string> SentFiles { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>SHA-256 der gesendeten Inhalte, älteste zuerst; nur bei Aufträgen mit Inhaltserkennung gefüllt.</summary>
+        public List<string> SentHashes { get; set; } = new List<string>();
     }
 
     /// <summary>
@@ -107,30 +113,36 @@ namespace DataSend.Services {
         }
 
         /// <summary>Vermerkt einen erfolgreichen Versand samt der gesendeten Dateien.</summary>
-        public static void RecordSuccess(string jobId, DateTime startUtc, IEnumerable<KeyValuePair<string, string>> sentFiles) {
+        public static void RecordSuccess(string jobId, DateTime startUtc, IEnumerable<KeyValuePair<string, string>> sentFiles,
+            IEnumerable<string>? hashes = null) {
             Change(jobId, state => {
                 state.LastSuccessUtc = startUtc;
-                foreach (var pair in sentFiles) {
-                    state.SentFiles.Remove(pair.Key);
-                    state.SentFiles[pair.Key] = pair.Value;
-                }
-                while (state.SentFiles.Count > MaxSentFiles) {
-                    state.SentFiles.Remove(state.SentFiles.Keys.First());
-                }
+                Remember(state, sentFiles, hashes);
             });
         }
 
         /// <summary>Vermerkt Dateien als gesendet, ohne dass der Lauf als Ganzes als Erfolg zählt.</summary>
-        public static void MarkSent(string jobId, IEnumerable<KeyValuePair<string, string>> sentFiles) {
-            Change(jobId, state => {
-                foreach (var pair in sentFiles) {
-                    state.SentFiles.Remove(pair.Key);
-                    state.SentFiles[pair.Key] = pair.Value;
+        public static void MarkSent(string jobId, IEnumerable<KeyValuePair<string, string>> sentFiles, IEnumerable<string>? hashes = null) {
+            Change(jobId, state => Remember(state, sentFiles, hashes));
+        }
+
+        private static void Remember(JobState state, IEnumerable<KeyValuePair<string, string>> sentFiles, IEnumerable<string>? hashes) {
+            foreach (var pair in sentFiles) {
+                state.SentFiles.Remove(pair.Key);
+                state.SentFiles[pair.Key] = pair.Value;
+            }
+            while (state.SentFiles.Count > MaxSentFiles) {
+                state.SentFiles.Remove(state.SentFiles.Keys.First());
+            }
+            if (hashes != null) {
+                foreach (string hash in hashes) {
+                    state.SentHashes.Remove(hash);
+                    state.SentHashes.Add(hash);
                 }
-                while (state.SentFiles.Count > MaxSentFiles) {
-                    state.SentFiles.Remove(state.SentFiles.Keys.First());
+                if (state.SentHashes.Count > MaxSentFiles) {
+                    state.SentHashes.RemoveRange(0, state.SentHashes.Count - MaxSentFiles);
                 }
-            });
+            }
         }
 
         /// <summary>Vergisst alles über den Auftrag; der nächste Lauf sendet wieder alle Dateien.</summary>

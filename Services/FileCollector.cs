@@ -28,6 +28,27 @@ namespace DataSend.Services {
         public string Fingerprint {
             get { return $"{LastWriteUtc.Ticks}|{Size}"; }
         }
+
+        private string? contentHash;
+
+        /// <summary>
+        /// SHA-256 des Inhalts, beim ersten Zugriff berechnet; leer, wenn die Datei nicht lesbar ist.
+        /// Erkennt eine schon gesendete Datei auch unter neuem Namen.
+        /// </summary>
+        public string ContentHash {
+            get {
+                if (contentHash == null) {
+                    try {
+                        using (var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                            contentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+                        }
+                    } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+                        contentHash = string.Empty;
+                    }
+                }
+                return contentHash;
+            }
+        }
     }
 
     public sealed class CollectResult {
@@ -103,6 +124,12 @@ namespace DataSend.Services {
                     continue;
                 }
                 candidates.Add(file);
+            }
+
+            // Erst jetzt, weil das Lesen des Inhalts teuer ist: nur für Dateien, die alle anderen Filter bestanden haben.
+            if (selection == FileSelection.NotYetSent && job.DetectByContent && state.SentHashes.Count > 0) {
+                var known = new HashSet<string>(state.SentHashes, StringComparer.Ordinal);
+                candidates.RemoveAll(f => f.ContentHash.Length > 0 && known.Contains(f.ContentHash));
             }
 
             IEnumerable<CollectedFile> selected = candidates;

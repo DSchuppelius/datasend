@@ -27,6 +27,8 @@ namespace DataSend.Tests {
             public int Status = 200;
             public string Json = "{}";
             public Dictionary<string, string> Headers = new Dictionary<string, string>();
+            /// <summary>Für Antworten auf HEAD: Länge melden, ohne einen Inhalt zu senden.</summary>
+            public long? ContentLength;
 
             public static Reply Ok(string json = "{}") => new Reply { Json = json };
             public static Reply Error(int status, string json = "{}") => new Reply { Status = status, Json = json };
@@ -94,7 +96,11 @@ namespace DataSend.Tests {
                 foreach (KeyValuePair<string, string> header in reply.Headers) {
                     context.Response.Headers[header.Key] = header.Value;
                 }
-                context.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                if (reply.ContentLength.HasValue) {
+                    context.Response.ContentLength64 = reply.ContentLength.Value;
+                } else {
+                    context.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                }
                 context.Response.Close();
             }
         }
@@ -685,7 +691,7 @@ namespace DataSend.Tests {
                 name = name.Replace("\\'", "'").Replace("\\\\", "\\");
                 bool folder = match.Groups[3].Value == "=";
                 var found = nodes.Where(n => n.Parent == match.Groups[2].Value && n.Name == name && n.Folder == folder)
-                    .Select(n => new { id = n.Id });
+                    .Select(n => new { id = n.Id, size = n.Data.Length.ToString() });
                 return LocalHttpServer.Reply.Ok(JsonSerializer.Serialize(new { files = found }));
             }
 

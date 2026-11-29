@@ -17,7 +17,9 @@ namespace DataSend.Models {
         /// <summary>OneDrive oder eine SharePoint-Bibliothek über Microsoft Graph.</summary>
         OneDrive,
         /// <summary>Google Drive, auch geteilte Ablagen.</summary>
-        GoogleDrive
+        GoogleDrive,
+        /// <summary>Azure Blob Storage; <see cref="TransferTarget.Host"/> ist die Adresse des Containers, das Passwort das SAS-Token.</summary>
+        AzureBlob
     }
 
     public enum FtpSecurity {
@@ -115,6 +117,12 @@ namespace DataSend.Models {
         /// abholt.
         /// </summary>
         public bool UseTempName { get; set; }
+
+        /// <summary>
+        /// Nach dem Hochladen die Größe am Ziel mit der lokalen vergleichen; eine Abweichung gilt als
+        /// fehlgeschlagener Versuch. Ziele, die keine Größe verraten (HTTP-Upload), prüfen nichts.
+        /// </summary>
+        public bool VerifyUpload { get; set; } = true;
 
         /// <summary>FTPS, WebDAV und HTTP: auch selbst signierte oder abgelaufene Zertifikate annehmen.</summary>
         public bool AcceptInvalidCertificates { get; set; }
