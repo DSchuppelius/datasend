@@ -77,6 +77,58 @@ namespace DataSend.Tests {
         }
 
         [TestMethod]
+        public void NameRegex_KeepsOnlyMatchingNames() {
+            CreateFile("Rechnung_202611.pdf");
+            CreateFile("rechnung_202612.PDF");
+            CreateFile("Rechnung_2026.pdf");
+            CreateFile("Rechnung_202611_Entwurf.pdf");
+            CreateFile("Angebot_202611.pdf");
+            SendJob job = Job(Files);
+            job.NameRegex = @"^Rechnung_\d{6}\.pdf$";
+            // Groß-/Kleinschreibung zählt nicht, wie bei Dateinamen unter Windows üblich.
+            CollectionAssert.AreEqual(new[] { "Rechnung_202611.pdf", "rechnung_202612.PDF" },
+                Names(FileCollector.Collect(job, new JobState(), Now)));
+
+            // Ohne Anker genügt ein Treffer irgendwo im Namen.
+            job.NameRegex = @"\d{6}";
+            job.ExcludeRegex = "_Entwurf|^Angebot";
+            CollectionAssert.AreEqual(new[] { "Rechnung_202611.pdf", "rechnung_202612.PDF" },
+                Names(FileCollector.Collect(job, new JobState(), Now)));
+        }
+
+        [TestMethod]
+        public void NameRegex_MatchesNameNotPath_AndCombinesWithWildcards() {
+            CreateFile(@"Rechnungen\a.pdf");
+            CreateFile(@"Rechnungen\Rechnung1.pdf");
+            CreateFile(@"Rechnungen\Rechnung2.txt");
+            SendJob job = Job(Path.Combine(Files, "*.pdf"));
+            job.IncludeSubfolders = true;
+            job.NameRegex = "^Rechnung";
+            CollectionAssert.AreEqual(new[] { "Rechnung1.pdf" }, Names(FileCollector.Collect(job, new JobState(), Now)));
+        }
+
+        [TestMethod]
+        public void InvalidRegex_StopsInsteadOfSendingUnfiltered() {
+            CreateFile("a.pdf");
+            SendJob job = Job(Files);
+            job.NameRegex = "Rechnung(";
+            InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => FileCollector.Collect(job, new JobState(), Now));
+            StringAssert.Contains(ex.Message, "ungültig");
+            Assert.IsNotNull(FileCollector.RegexError("["));
+            Assert.IsNull(FileCollector.RegexError(@"^\d+$"));
+            Assert.IsNull(FileCollector.RegexError("  "));
+        }
+
+        [TestMethod]
+        public void RunawayRegex_IsReportedInsteadOfHanging() {
+            CreateFile(new string('a', 40) + "!.pdf");
+            SendJob job = Job(Files);
+            job.NameRegex = "^(a+)+$";
+            InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => FileCollector.Collect(job, new JobState(), Now));
+            StringAssert.Contains(ex.Message, "zu lange");
+        }
+
+        [TestMethod]
         public void ChangedSinceLastSend_SkipsOlderFiles() {
             DateTime lastSend = Now.ToUniversalTime().AddHours(-1);
             CreateFile("alt.pdf", lastWriteUtc: lastSend.AddMinutes(-5));

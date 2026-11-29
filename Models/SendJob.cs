@@ -115,6 +115,15 @@ namespace DataSend.Models {
         /// <summary>Muster für auszulassende Dateien, durch Semikolon getrennt, z. B. <c>*.tmp;~$*</c>.</summary>
         public string ExcludePatterns { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Regulärer Ausdruck, auf den der Dateiname (ohne Pfad) passen muss; leer = jeder Name.
+        /// Groß-/Kleinschreibung zählt nicht. Ohne <c>^</c> und <c>$</c> genügt ein Treffer im Namen.
+        /// </summary>
+        public string NameRegex { get; set; } = string.Empty;
+
+        /// <summary>Regulärer Ausdruck für Dateinamen, die ausgelassen werden; leer = keiner.</summary>
+        public string ExcludeRegex { get; set; } = string.Empty;
+
         public FileSelection Selection { get; set; } = FileSelection.All;
 
         /// <summary>Dateien, die jünger sind, bleiben liegen (sie werden vielleicht noch geschrieben); 0 = aus.</summary>

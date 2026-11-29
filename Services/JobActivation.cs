@@ -49,7 +49,14 @@ namespace DataSend.Services {
             probe.NewestCount = 0;
             probe.SkipLockedFiles = false;
 
-            CollectResult existing = FileCollector.Collect(probe, new JobState(), DateTime.Now);
+            CollectResult existing;
+            try {
+                existing = FileCollector.Collect(probe, new JobState(), DateTime.Now);
+            } catch (InvalidOperationException ex) {
+                // Ein ungültiger regulärer Ausdruck, etwa aus einem importierten Auftrag.
+                problems.Add(ex.Message);
+                return;
+            }
             JobStateStore.MarkSent(job.Id, existing.Files.Select(f => new KeyValuePair<string, string>(f.Path, f.Fingerprint)));
             problems.AddRange(existing.Warnings);
         }

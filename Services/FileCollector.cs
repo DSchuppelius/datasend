@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using System.Text.RegularExpressions;
 using DataSend.Models;
 
 namespace DataSend.Services {
@@ -64,6 +65,8 @@ namespace DataSend.Services {
             }
 
             string[] excludes = SplitPatterns(job.ExcludePatterns);
+            Regex? nameRegex = CompileNameRegex(job.NameRegex);
+            Regex? excludeRegex = CompileNameRegex(job.ExcludeRegex);
             DateTime nowUtc = now.ToUniversalTime();
             var candidates = new List<CollectedFile>();
             FileSelection selection = EffectiveSelection(job);
@@ -71,6 +74,12 @@ namespace DataSend.Services {
             foreach (FoundFile entry in found.Values) {
                 FileInfo info = entry.Info;
                 if (IsExcluded(info, excludes)) {
+                    continue;
+                }
+                if (nameRegex != null && !Matches(nameRegex, info.Name)) {
+                    continue;
+                }
+                if (excludeRegex != null && Matches(excludeRegex, info.Name)) {
                     continue;
                 }
                 if (job.MinAgeMinutes > 0 && info.LastWriteTimeUtc > nowUtc.AddMinutes(-job.MinAgeMinutes)) {
@@ -219,6 +228,38 @@ namespace DataSend.Services {
                 }
             }
             return false;
+        }
+
+        /// <summary>Prüft einen regulären Ausdruck aus dem Auftrag.</summary>
+        /// <returns>Was daran falsch ist, oder <c>null</c>, wenn er gültig (oder leer) ist.</returns>
+        public static string? RegexError(string? pattern) {
+            try {
+                CompileNameRegex(pattern);
+                return null;
+            } catch (InvalidOperationException ex) {
+                return ex.Message;
+            }
+        }
+
+        /// <exception cref="InvalidOperationException">Der Ausdruck ist ungültig. Der Lauf bricht dann ab, statt ungefiltert zu senden.</exception>
+        internal static Regex? CompileNameRegex(string? pattern) {
+            if (string.IsNullOrWhiteSpace(pattern)) {
+                return null;
+            }
+            try {
+                // Die Zeitgrenze fängt Ausdrücke ab, die an einem unglücklichen Namen endlos rechnen würden.
+                return new Regex(pattern.Trim(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            } catch (ArgumentException ex) {
+                throw new InvalidOperationException($"Der reguläre Ausdruck „{pattern.Trim()}“ ist ungültig: {ex.Message}");
+            }
+        }
+
+        private static bool Matches(Regex regex, string name) {
+            try {
+                return regex.IsMatch(name);
+            } catch (RegexMatchTimeoutException) {
+                throw new InvalidOperationException($"Der reguläre Ausdruck „{regex}“ braucht für „{name}“ zu lange. Bitte vereinfachen.");
+            }
         }
 
         private static bool IsLocked(string path) {

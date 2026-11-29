@@ -31,6 +31,11 @@ Umgebungsvariablen (`%USERPROFILE%`) und Platzhalter (`C:\Berichte\{date:yyyy-MM
 - **Auswahl:** alle Dateien, nur seit dem letzten Versand geänderte oder nur noch nicht gesendete
 - **Filter:** Unterordner, Ausschlussmuster (`*.tmp; ~$*`), Mindest- und Höchstalter, größte Datei,
   nur die N neuesten, Dateien in Benutzung auslassen
+- **Reguläre Ausdrücke:** „Name passt auf“ lässt nur Dateien durch, deren Name passt, etwa
+  `^Rechnung_\d{6}\.pdf$`; „nicht auf“ lässt Treffer aus, etwa `_Entwurf|_alt`. Geprüft wird der
+  Dateiname ohne Pfad, Groß-/Kleinschreibung zählt nicht. Ohne `^` und `$` genügt ein Treffer
+  irgendwo im Namen. Die Ausdrücke gelten zusätzlich zu den Mustern in den Quellen; die Syntax ist
+  die von .NET.
 - **Wenn nichts da ist:** nichts senden, E-Mail ohne Anhang senden oder als Fehler melden
 
 ### Ziel

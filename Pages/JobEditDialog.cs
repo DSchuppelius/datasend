@@ -26,6 +26,8 @@ namespace DataSend.Pages {
         private ThemedCheckBox subfoldersCheck = null!;
         private ThemedCheckBox skipLockedCheck = null!;
         private ThemedTextBox excludeBox = null!;
+        private ThemedTextBox nameRegexBox = null!;
+        private ThemedTextBox excludeRegexBox = null!;
         private ThemedComboBox selectionCombo = null!;
         private ThemedNumericUpDown newestNumber = null!;
         private ThemedNumericUpDown minAgeNumber = null!;
@@ -192,22 +194,32 @@ namespace DataSend.Pages {
         private Panel BuildFilesTab() {
             var tab = new Panel();
             Ui.Label(tab, @"Quellen – je Zeile eine Datei, ein Ordner oder ein Muster wie C:\Berichte\*.pdf", LabelLeft, 0, TabWidth, subtle: true);
-            sourcesBox = Ui.MultiLine(tab, 0, 22, 590, 96);
+            sourcesBox = Ui.MultiLine(tab, 0, 22, 590, 66);
             sourcesBox.Font = AppTheme.MonoFont;
 
             var fileButton = Ui.Button(tab, "Datei …", 110);
             fileButton.Location = new Point(602, 22);
             fileButton.Click += (s, e) => AddFiles();
             var folderButton = Ui.Button(tab, "Ordner …", 110, ButtonKind.Secondary, IconKind.Folder);
-            folderButton.Location = new Point(602, 60);
+            folderButton.Location = new Point(602, 58);
             folderButton.Click += (s, e) => AddFolder();
 
-            subfoldersCheck = Ui.Check(tab, "Unterordner einbeziehen", 0, 126);
-            skipLockedCheck = Ui.Check(tab, "Dateien auslassen, die gerade in Benutzung sind", 250, 126);
+            subfoldersCheck = Ui.Check(tab, "Unterordner einbeziehen", 0, 96);
+            skipLockedCheck = Ui.Check(tab, "Dateien auslassen, die gerade in Benutzung sind", 250, 96);
 
-            Ui.Label(tab, "Ausschließen", LabelLeft, 162);
-            excludeBox = Ui.TextBox(tab, FieldLeft, 158, 440);
+            Ui.Label(tab, "Ausschließen", LabelLeft, 130);
+            excludeBox = Ui.TextBox(tab, FieldLeft, 126, 440);
             excludeBox.PlaceholderText = "z. B. *.tmp; ~$*";
+
+            // Reguläre Ausdrücke gelten für den Dateinamen ohne Pfad, zusätzlich zu den Mustern oben.
+            Ui.Label(tab, "Name passt auf", LabelLeft, 162);
+            nameRegexBox = Ui.TextBox(tab, FieldLeft, 158, 250);
+            nameRegexBox.Font = AppTheme.MonoFont;
+            nameRegexBox.PlaceholderText = @"Regex, z. B. ^Rechnung_\d{6}\.pdf$";
+            Ui.Label(tab, "nicht auf", 420, 162);
+            excludeRegexBox = Ui.TextBox(tab, 490, 158, 222);
+            excludeRegexBox.Font = AppTheme.MonoFont;
+            excludeRegexBox.PlaceholderText = "Regex, z. B. _Entwurf|_alt";
 
             Ui.Label(tab, "Auswahl", LabelLeft, 194);
             selectionCombo = Ui.Combo(tab, FieldLeft, 190, 340,
@@ -933,6 +945,8 @@ namespace DataSend.Pages {
             subfoldersCheck.Checked = job.IncludeSubfolders;
             skipLockedCheck.Checked = job.SkipLockedFiles;
             excludeBox.Text = job.ExcludePatterns;
+            nameRegexBox.Text = job.NameRegex;
+            excludeRegexBox.Text = job.ExcludeRegex;
             selectionCombo.SelectedIndex = (int)job.Selection;
             Ui.SetValue(newestNumber, job.NewestCount);
             Ui.SetValue(minAgeNumber, job.MinAgeMinutes);
@@ -1164,6 +1178,13 @@ namespace DataSend.Pages {
                 Reject(3, monthDaysBox, "Bitte mindestens einen Tag im Monat angeben (1 bis 31) oder den letzten Tag wählen.");
                 return;
             }
+            foreach (ThemedTextBox regexBox in new[] { nameRegexBox, excludeRegexBox }) {
+                string? regexError = FileCollector.RegexError(regexBox.Text);
+                if (regexError != null) {
+                    Reject(0, regexBox, regexError);
+                    return;
+                }
+            }
             if (schedule.Kind == ScheduleKind.Watch && sources.Count == 0) {
                 Reject(0, sourcesBox, "Die Überwachung braucht mindestens einen Ordner oder ein Muster.");
                 return;
@@ -1190,6 +1211,8 @@ namespace DataSend.Pages {
             job.IncludeSubfolders = subfoldersCheck.Checked;
             job.SkipLockedFiles = skipLockedCheck.Checked;
             job.ExcludePatterns = excludeBox.Text.Trim();
+            job.NameRegex = nameRegexBox.Text.Trim();
+            job.ExcludeRegex = excludeRegexBox.Text.Trim();
             job.Selection = (FileSelection)selectionCombo.SelectedIndex;
             job.NewestCount = (int)newestNumber.Value;
             job.MinAgeMinutes = (int)minAgeNumber.Value;
