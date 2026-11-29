@@ -52,6 +52,36 @@ namespace DataSend.Services {
             return problems;
         }
 
+        /// <summary>
+        /// Stellt fest, ob Aufgabenplanung oder Autostart DataSend noch von einem anderen Ort starten
+        /// als dem des laufenden Programms – etwa nachdem die Exe verschoben oder von der einzelnen
+        /// Exe auf die installierte Fassung gewechselt wurde.
+        /// </summary>
+        /// <returns>Der andere Ort; <c>null</c>, wenn alles passt oder nichts eingetragen ist.</returns>
+        public static string? RegisteredElsewhere() {
+            string? current = Environment.ProcessPath;
+            if (current == null) {
+                return null;
+            }
+            var candidates = new List<string?> { AgentService.AutostartExePath() };
+            SendJob? scheduled = JobStore.LoadAll().FirstOrDefault(SchedulerService.NeedsTask);
+            if (scheduled != null) {
+                candidates.Add(SchedulerService.ExePathOfTask(SchedulerService.TaskNameFor(scheduled.Id)));
+            }
+            if (AppSettingsStore.Current.RunWithoutLogon) {
+                candidates.Add(SchedulerService.ExePathOfTask(SchedulerService.AgentTaskName));
+            }
+            return candidates.FirstOrDefault(path => path != null && !SamePath(path, current));
+        }
+
+        internal static bool SamePath(string first, string second) {
+            try {
+                return string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), StringComparison.OrdinalIgnoreCase);
+            } catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException) {
+                return string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
         /// <summary>Räumt hinter einem gelöschten Auftrag auf.</summary>
         public static void Remove(SendJob job) {
             SchedulerService.Delete(job.Id);

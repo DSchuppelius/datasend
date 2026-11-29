@@ -213,13 +213,19 @@ namespace DataSend.UI {
             BuildCaptionBar();
             Controls.Add(captionBar);
 
-            Padding = new Padding(BorderThickness);
             int width = designSize.Width + (EnableSidebar ? SidebarWidth : 0) + 2 * BorderThickness;
             int height = designSize.Height + CaptionHeight + 2 * BorderThickness;
             ClientSize = new Size(width, height);
 
+            // Bis hierher gelten die Maße des Entwurfs (100 %). Jetzt wächst das ganze Fenster samt
+            // Inhalt einmal auf die Skalierung des Bildschirms; alles Weitere rechnet in echten Pixeln.
+            if (Dpi.IsScaled) {
+                Scale(new SizeF(Dpi.Factor, Dpi.Factor));
+            }
+            Padding = new Padding(BorderThickness);
+
             if (AllowResize) {
-                Size minimum = ResizeMinimum.IsEmpty ? Size : ResizeMinimum;
+                Size minimum = ResizeMinimum.IsEmpty ? Size : Dpi.S(ResizeMinimum);
                 Rectangle workingArea = Screen.FromControl(this).WorkingArea;
                 MinimumSize = new Size(Math.Min(minimum.Width, workingArea.Width), Math.Min(minimum.Height, workingArea.Height));
                 Size = new Size(Math.Min(Width, workingArea.Width), Math.Min(Height, workingArea.Height));
@@ -282,7 +288,7 @@ namespace DataSend.UI {
 
         // Das Logo steht als Marke über der Navigation; ohne Logo rückt die Navigation nach oben.
         private int NavFirstTop {
-            get { return SidebarLogo != null ? SidebarLogoMargin + SidebarLogoSize + SidebarLogoMargin : NavTop; }
+            get { return Dpi.S(SidebarLogo != null ? SidebarLogoMargin + SidebarLogoSize + SidebarLogoMargin : NavTop); }
         }
 
         private void PaintSidebarLogo(Graphics g) {
@@ -292,7 +298,8 @@ namespace DataSend.UI {
 
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.DrawImage(SidebarLogo, new Rectangle((sidebarPanel.Width - SidebarLogoSize) / 2, SidebarLogoMargin, SidebarLogoSize, SidebarLogoSize));
+            int logoSize = Dpi.S(SidebarLogoSize);
+            g.DrawImage(SidebarLogo, new Rectangle((sidebarPanel.Width - logoSize) / 2, Dpi.S(SidebarLogoMargin), logoSize, logoSize));
         }
 
         /// <summary>Fügt einen Navigationseintrag hinzu. Erst nach dem Laden aufrufen.</summary>
@@ -302,8 +309,9 @@ namespace DataSend.UI {
             }
 
             var item = new NavItem(icon, text) {
-                Location = new Point(0, NavFirstTop + navItems.Count * NavSpacing),
-                Size = new Size(SidebarWidth - 1, NavSpacing - 2)
+                // Die Sidebar ist beim Laden schon skaliert; Einträge kommen danach und rechnen selbst um.
+                Location = new Point(0, NavFirstTop + navItems.Count * Dpi.S(NavSpacing)),
+                Size = new Size(sidebarPanel.Width - 1, Dpi.S(NavSpacing) - Dpi.S(2))
             };
             if (onClick != null) {
                 item.Click += onClick;
@@ -326,13 +334,13 @@ namespace DataSend.UI {
                 g.DrawLine(pen, 0, captionBar.Height - 1, captionBar.Width, captionBar.Height - 1);
             }
 
-            int brandLeft = 14;
+            int brandLeft = Dpi.S(14);
             // Mit Sidebar steht das Logo direkt darunter; zweimal untereinander wäre es nur Dekoration.
             if (AppTheme.BrandImage != null && !EnableSidebar) {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(AppTheme.BrandImage, new Rectangle(12, 8, 20, 20));
-                brandLeft = 40;
+                g.DrawImage(AppTheme.BrandImage, new Rectangle(Dpi.S(12), Dpi.S(8), Dpi.S(20), Dpi.S(20)));
+                brandLeft = Dpi.S(40);
             }
 
             const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
@@ -341,16 +349,17 @@ namespace DataSend.UI {
             TextRenderer.DrawText(g, "DataSend", AppTheme.BrandFont, new Rectangle(brandLeft, 0, brandSize.Width, barHeight), AppTheme.Text, flags);
 
             if (!string.IsNullOrEmpty(captionSubtitle)) {
-                int x = brandLeft + brandSize.Width + 10;
+                int x = brandLeft + brandSize.Width + Dpi.S(10);
                 using (var pen = new Pen(AppTheme.Separator)) {
-                    g.DrawLine(pen, x, 11, x, barHeight - 11);
+                    g.DrawLine(pen, x, Dpi.S(11), x, barHeight - Dpi.S(11));
                 }
                 int buttonsWidth = 0;
                 foreach (Control control in captionBar.Controls) {
                     buttonsWidth += control.Width;
                 }
+                int gap = Dpi.S(16);
                 TextRenderer.DrawText(g, Services.L.T(captionSubtitle), AppTheme.CaptionFont,
-                    new Rectangle(x + 16, 0, Math.Max(0, captionBar.Width - x - 16 - buttonsWidth), barHeight),
+                    new Rectangle(x + gap, 0, Math.Max(0, captionBar.Width - x - gap - buttonsWidth), barHeight),
                     AppTheme.SubtleText, flags | TextFormatFlags.EndEllipsis);
             }
         }
@@ -518,10 +527,11 @@ namespace DataSend.UI {
             int packed = unchecked((int)lParam.ToInt64());
             Point pos = PointToClient(new Point((short)(packed & 0xFFFF), (short)((packed >> 16) & 0xFFFF)));
 
-            bool left = pos.X < ResizeGrip;
-            bool right = pos.X >= ClientSize.Width - ResizeGrip;
-            bool top = !LockVerticalResize && pos.Y < ResizeGrip;
-            bool bottom = !LockVerticalResize && pos.Y >= ClientSize.Height - ResizeGrip;
+            int grip = Dpi.S(ResizeGrip);
+            bool left = pos.X < grip;
+            bool right = pos.X >= ClientSize.Width - grip;
+            bool top = !LockVerticalResize && pos.Y < grip;
+            bool bottom = !LockVerticalResize && pos.Y >= ClientSize.Height - grip;
 
             if (top && left) return HTTOPLEFT;
             if (top && right) return HTTOPRIGHT;
@@ -588,7 +598,7 @@ namespace DataSend.UI {
                 }
 
                 Color fore = hovering && isClose ? Color.White : AppTheme.Text;
-                const float size = 16f;
+                float size = Dpi.S(16f);
                 Icons.Draw(e.Graphics, icon, new RectangleF((Width - size) / 2f, (Height - size) / 2f, size, size), fore, 1.3f);
             }
         }
@@ -662,7 +672,7 @@ namespace DataSend.UI {
             }
             if (selected) {
                 using (var brush = new SolidBrush(AppTheme.Accent)) {
-                    g.FillRectangle(brush, 0, 8, 2, Height - 16);
+                    g.FillRectangle(brush, 0, Dpi.S(8), Dpi.S(2), Height - Dpi.S(16));
                 }
             }
             if (Focused && ShowFocusCues) {
@@ -672,8 +682,9 @@ namespace DataSend.UI {
             }
 
             Color fore = selected || hovering ? AppTheme.Text : AppTheme.SubtleText;
-            Icons.Draw(g, icon, new RectangleF(18f, (Height - 18) / 2f, 18f, 18f), fore, 1.5f);
-            TextRenderer.DrawText(g, Services.L.T(Text), AppTheme.NavFont, new Rectangle(46, 0, Math.Max(0, Width - 48), Height), fore,
+            float iconSize = Dpi.S(18f);
+            Icons.Draw(g, icon, new RectangleF(iconSize, (Height - iconSize) / 2f, iconSize, iconSize), fore, 1.5f);
+            TextRenderer.DrawText(g, Services.L.T(Text), AppTheme.NavFont, new Rectangle(Dpi.S(46), 0, Math.Max(0, Width - Dpi.S(48)), Height), fore,
                 TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
     }

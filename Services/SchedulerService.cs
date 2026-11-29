@@ -23,7 +23,7 @@ namespace DataSend.Services {
             if (trigger == null) {
                 return null;
             }
-            return Document($"DataSend-Auftrag „{job.Name}“: {ScheduleCalculator.Describe(job.Schedule)}", trigger, userSid, withoutLogon,
+            return Document(L.T($"DataSend-Auftrag „{job.Name}“: {ScheduleCalculator.Describe(job.Schedule)}"), trigger, userSid, withoutLogon,
                 "PT2H", exePath, $"/run={job.Id}");
         }
 
@@ -36,7 +36,7 @@ namespace DataSend.Services {
                 new XElement(Ns + "Enabled", "true"),
                 // Dienste wie Netzwerk und Anmeldeinformationen brauchen nach dem Start einen Moment.
                 new XElement(Ns + "Delay", "PT1M"));
-            return Document("DataSend: Ordnerüberwachung und Aufträge „bei Anmeldung“, auch ohne angemeldeten Benutzer", trigger, userSid, true,
+            return Document(L.T("DataSend: Ordnerüberwachung und Aufträge „bei Anmeldung“, auch ohne angemeldeten Benutzer"), trigger, userSid, true,
                 "PT0S", exePath, "/agent /service");
         }
 
@@ -331,6 +331,23 @@ namespace DataSend.Services {
         /// <summary>True, wenn die Aufgabe für den Agenten eingetragen ist.</summary>
         public static bool IsAgentTaskRegistered() {
             return RunSchtasks($"/Query /TN \"{AgentTaskName}\"", out _, logFailure: false);
+        }
+
+        /// <summary>Welche Exe eine eingetragene Aufgabe startet; <c>null</c>, wenn es die Aufgabe nicht gibt.</summary>
+        public static string? ExePathOfTask(string taskName) {
+            if (!RunSchtasks($"/Query /TN \"{taskName}\" /XML", out string xml, logFailure: false, fullOutput: true)) {
+                return null;
+            }
+            return CommandFromTaskXml(xml);
+        }
+
+        internal static string? CommandFromTaskXml(string xml) {
+            var match = System.Text.RegularExpressions.Regex.Match(xml, @"<Command>\s*(.*?)\s*</Command>", System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!match.Success) {
+                return null;
+            }
+            string command = System.Net.WebUtility.HtmlDecode(match.Groups[1].Value).Trim().Trim('"');
+            return command.Length == 0 ? null : command;
         }
 
         /// <summary>Entfernt die Aufgabe des Auftrags; fehlt sie, ist das kein Fehler.</summary>

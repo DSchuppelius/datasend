@@ -23,10 +23,11 @@ namespace DataSend.UI {
     /// ein <see cref="StatusKind"/> ist, zeigen in der Statusspalte Icon und Farbe.
     /// </summary>
     public class ThemedListView : ListView, IThemedControl {
-        private const int RowHeight = 26;
-        private const int CheckBoxSize = 16;
-        private const int CheckBoxLeft = 4;
-        private const int CheckBoxColumnWidth = 28;
+        private static readonly int RowHeight = Dpi.S(26);
+        private static readonly int CheckBoxSize = Dpi.S(16);
+        private static readonly int CheckBoxLeft = Dpi.S(4);
+        private static readonly int CheckBoxColumnWidth = Dpi.S(28);
+        private static readonly int CellInset = Dpi.S(10);
         private const int WM_PAINT = 0x000F;
         private const int WM_NCCALCSIZE = 0x0083;
         private const int LVM_GETHEADER = 0x101F;
@@ -133,6 +134,23 @@ namespace DataSend.UI {
             }
         }
 
+        // Die Spaltenbreiten sind in den Seiten für 100 % angegeben und wachsen mit dem Fenster.
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified) {
+            base.ScaleControl(factor, specified);
+            if (factor.Width == 1f) {
+                return;
+            }
+            fittingColumns = true;
+            try {
+                foreach (ColumnHeader column in Columns) {
+                    column.Width = (int)Math.Round(column.Width * factor.Width);
+                }
+            } finally {
+                fittingColumns = false;
+            }
+            FitColumns();
+        }
+
         protected override void OnClientSizeChanged(EventArgs e) {
             base.OnClientSizeChanged(e);
             FitColumns();
@@ -157,7 +175,7 @@ namespace DataSend.UI {
             int rowCount = VirtualMode ? VirtualListSize : Items.Count;
             bool needsScrollBar = HeaderHeight() + rowCount * RowHeight > Height;
             int available = Width - (needsScrollBar ? SystemInformation.VerticalScrollBarWidth : 0);
-            int target = Math.Max(40, available - others);
+            int target = Math.Max(Dpi.S(40), available - others);
             if (Columns[fill].Width != target) {
                 fittingColumns = true;
                 try {
@@ -177,8 +195,8 @@ namespace DataSend.UI {
                 e.Graphics.DrawLine(pen, e.Bounds.X, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
             }
 
-            int inset = e.ColumnIndex == 0 ? (CheckBoxes ? CheckBoxColumnWidth : 0) : 10;
-            int gap = e.Header.TextAlign == HorizontalAlignment.Right ? 0 : 10;
+            int inset = e.ColumnIndex == 0 ? (CheckBoxes ? CheckBoxColumnWidth : 0) : CellInset;
+            int gap = e.Header.TextAlign == HorizontalAlignment.Right ? 0 : CellInset;
             var text = new Rectangle(e.Bounds.X + inset, e.Bounds.Y, Math.Max(0, e.Bounds.Width - inset - gap), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, Services.L.T(e.Header.Text), Font, text, AppTheme.SubtleText, CellFlags(e.Header.TextAlign, false));
         }
@@ -201,7 +219,7 @@ namespace DataSend.UI {
             }
 
             Color fore = AppTheme.Text;
-            int left = cell.X + (e.ColumnIndex == 0 ? 0 : 10);
+            int left = cell.X + (e.ColumnIndex == 0 ? 0 : CellInset);
 
             if (CheckBoxes && e.ColumnIndex == 0) {
                 var box = new Rectangle(cell.X + CheckBoxLeft, cell.Y + (cell.Height - CheckBoxSize) / 2, CheckBoxSize - 1, CheckBoxSize - 1);
@@ -214,12 +232,12 @@ namespace DataSend.UI {
 
             if (e.ColumnIndex == statusColumn && e.Item.Tag is StatusKind status && status != StatusKind.None) {
                 fore = ColorFor(status);
-                const int iconSize = 14;
+                int iconSize = Dpi.S(14);
                 Icons.Draw(e.Graphics, IconFor(status), new RectangleF(left, cell.Y + (cell.Height - iconSize) / 2f, iconSize, iconSize), fore);
-                left += iconSize + 8;
+                left += iconSize + Dpi.S(8);
             }
 
-            int gap = Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right ? 0 : 10;
+            int gap = Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right ? 0 : CellInset;
             var text = new Rectangle(left, cell.Y, Math.Max(0, cell.Right - left - gap), cell.Height);
             // Pfade und Zahlen in Festbreitenschrift: Sie werden verglichen, nicht gelesen.
             bool technical = e.ColumnIndex == pathColumn || Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right;

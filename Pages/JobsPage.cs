@@ -229,7 +229,7 @@ namespace DataSend.Pages {
                 "und gehen beim nächsten Lauf noch einmal raus.",
                 "Alles erneut senden", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (answer == DialogResult.Yes) {
-                JobStateStore.Remove(job.Id);
+                JobStateStore.ForgetSent(job.Id);
                 SetStatus($"Merkliste von „{job.Name}“ geleert.", busy: false);
             }
         }

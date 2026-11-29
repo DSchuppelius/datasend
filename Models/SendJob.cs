@@ -237,6 +237,15 @@ namespace DataSend.Models {
 
         public int CommandTimeoutSeconds { get; set; } = 300;
 
+        /// <summary>Obergrenze für Uploads in KB/s, damit die Leitung für anderes frei bleibt; 0 = ungebremst.</summary>
+        public int MaxKilobytesPerSecond { get; set; }
+
+        /// <summary>
+        /// Dateien, die dieser Auftrag hochgeladen hat, nach so vielen Tagen am Ziel wieder löschen;
+        /// 0 = nie. Gilt nicht für E-Mail und HTTP-Upload.
+        /// </summary>
+        public int TargetRetentionDays { get; set; }
+
         public SendJob Clone() {
             var copy = (SendJob)MemberwiseClone();
             copy.Sources = new List<string>(Sources);

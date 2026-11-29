@@ -9,9 +9,9 @@
     <RootNamespace>DataSend</RootNamespace>
     <AssemblyName>DataSend</AssemblyName>
     <ApplicationIcon>djs-ani.ico</ApplicationIcon>
-    <!-- Wie DataClean: Die Oberfläche rechnet in festen Pixeln, Windows skaliert das Fenster. -->
-    <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
-    <Version>1.2.0</Version>
+    <!-- Die Fenster sind für 100 % entworfen und vergrößern sich beim Laden selbst (UI\Dpi.cs); so bleiben sie auf 4K scharf. -->
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <Version>1.3.0</Version>
     <Product>DataSend</Product>
     <Description>Sendet festgelegte Dateien zeitgesteuert per E-Mail, FTP, SFTP, WebDAV, HTTP, S3, Azure, Dropbox, OneDrive, Google Drive oder in einen Ordner.</Description>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>

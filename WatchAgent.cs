@@ -18,7 +18,44 @@ namespace DataSend {
             public bool Running;
         }
 
+        /// <summary>
+        /// Unsichtbares Fenster, über das Windows den Agenten zum Beenden auffordert – beim Abmelden
+        /// und wenn der Installer die Exe ersetzen will. Das Symbol im Infobereich allein nimmt solche
+        /// Aufforderungen nicht an; der Installer könnte ein Update dann nicht einspielen.
+        /// </summary>
+        private sealed class ShutdownWindow : NativeWindow {
+            private const int WM_CLOSE = 0x0010;
+            private const int WM_QUERYENDSESSION = 0x0011;
+            private const int WM_ENDSESSION = 0x0016;
+            private readonly Action exit;
+
+            public ShutdownWindow(Action exit) {
+                this.exit = exit;
+                // WS_POPUP, nie angezeigt; WS_EX_TOOLWINDOW hält es aus Taskleiste und Alt+Tab heraus.
+                CreateHandle(new CreateParams { Caption = "DataSend Agent", Style = unchecked((int)0x80000000), ExStyle = 0x80 });
+            }
+
+            protected override void WndProc(ref Message m) {
+                switch (m.Msg) {
+                    case WM_QUERYENDSESSION:
+                        m.Result = (IntPtr)1;
+                        return;
+                    case WM_ENDSESSION:
+                        if (m.WParam != IntPtr.Zero) {
+                            exit();
+                        }
+                        m.Result = IntPtr.Zero;
+                        return;
+                    case WM_CLOSE:
+                        exit();
+                        return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
         private readonly object sync = new object();
+        private readonly ShutdownWindow shutdownWindow;
         private readonly NotifyIcon trayIcon;
         private readonly System.Windows.Forms.Timer timer;
         private readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
@@ -32,6 +69,7 @@ namespace DataSend {
         private int runningLogonJobs;
 
         public WatchAgent(bool runLogonJobs) {
+            shutdownWindow = new ShutdownWindow(ExitThread);
             var menu = new ContextMenuStrip { Renderer = new UI.ThemedMenuRenderer() };
             menu.Items.Add(L.T("DataSend öffnen"), null, (s, e) => OpenMainWindow());
             menu.Items.Add(L.T("Jetzt nach neuen Dateien sehen"), null, (s, e) => MarkAllDue(DateTime.Now));
@@ -280,6 +318,7 @@ namespace DataSend {
                     watchers.Clear();
                 }
                 trayIcon.Dispose();
+                shutdownWindow.DestroyHandle();
                 shutdown.Dispose();
             }
             base.Dispose(disposing);

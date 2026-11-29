@@ -1,5 +1,50 @@
 # Änderungen
 
+## 1.3.0
+
+### Neu
+
+- **Update aus dem Programm:** Ein Klick auf den Hinweis in der Fußzeile lädt bei der installierten
+  Fassung den Installer, prüft ihn (Prüfsumme von GitHub, bei signierten Fassungen dieselbe Signatur
+  wie das laufende Programm) und startet ihn; DataSend kommt danach von selbst wieder. Von Hand:
+  Einstellungen → Mehr … → Nach Updates suchen.
+- **Scharf auf hochauflösenden Bildschirmen:** Bei 150 % oder 200 % Skalierung zeichnet DataSend
+  sich selbst in der passenden Größe, statt von Windows unscharf vergrößert zu werden.
+- **Abgebrochene Uploads fortsetzen** jetzt auch bei S3, Azure, Dropbox, OneDrive und Google Drive –
+  und über den Lauf hinaus: Der nächste Lauf knüpft an, solange die lokale Datei unverändert ist.
+- **Prüfsumme nach dem Upload:** Neben der Größe lässt sich der Inhalt vergleichen, wo das Ziel es
+  hergibt (Ordner, FTP mit Prüfsummen-Befehl, S3, Azure, Dropbox, Google Drive, privates OneDrive).
+- **Bandbreite begrenzen:** Obergrenze in KB/s je Auftrag.
+- **Am Ziel aufräumen:** Dateien, die ein Auftrag hochgeladen hat, nach einer Frist in Tagen wieder
+  löschen – nur die eigenen, nie fremde Dateien im Zielordner.
+- **Verschobene Exe:** DataSend bemerkt beim Start, wenn Aufgabenplanung oder Autostart noch auf
+  einen anderen Ort zeigen, und stellt sie um. Von Hand: Einstellungen → Mehr … → Aufgaben neu
+  eintragen.
+- **Sprachwechsel:** DataSend bietet an, gleich neu zu starten.
+- **Englische Anleitung:** [README.en.md](README.en.md).
+
+### Geändert
+
+- Der Hintergrund-Agent startet wieder von selbst, wenn DataSend geöffnet wird und er laufen sollte –
+  etwa nach einem Update.
+
+- Englische Oberfläche: Der CSV-Export und die Beschreibung der Aufgaben in der Windows-Aufgabenplanung
+  folgen jetzt der Sprache; rund 40 Meldungen, die noch deutsch erschienen, sind übersetzt. Deutsch
+  bleibt nur das technische Protokoll (Logdatei).
+- „Merkliste leeren“ vergisst nicht mehr, was am Ziel noch zu löschen ist.
+- Einstellungen: Der Knopf „Sicherung …“ heißt jetzt „Mehr …“ und enthält auch die neuen Punkte.
+- Der Installer spricht auf einem nicht deutschen Windows Englisch.
+- S3: Große Dateien gehen in eigenen Teilen hoch (vorher über die Hilfsklasse des AWS-SDK). Bricht
+  ein Auftrag endgültig ab, kann ein begonnener Upload in Teilen im Bucket liegen bleiben; eine
+  Lebenszyklus-Regel „unvollständige mehrteilige Uploads löschen“ räumt das ab.
+
+### Behoben
+
+- **Update bei laufender Ordnerüberwachung:** Der Installer konnte den Hintergrund-Agenten nicht
+  schließen und brach nach etwa einer Minute mit „Datei in Benutzung“ ab. Der Agent beendet sich
+  jetzt auf die Aufforderung von Windows selbst (auch beim Abmelden), und der Installer beendet
+  ältere Agenten notfalls hart.
+
 ## 1.2.0
 
 ### Neu

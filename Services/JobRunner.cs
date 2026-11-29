@@ -321,6 +321,15 @@ namespace DataSend.Services {
                 return;
             }
 
+            if (job.MaxKilobytesPerSecond > 0) {
+                // Die Grenze steht im Auftrag und gilt für jedes seiner Ziele.
+                target = target.Clone();
+                target.RateLimitKb = job.MaxKilobytesPerSecond;
+            }
+            bool keepsTrack = job.TargetRetentionDays > 0 && target.Kind != TransferKind.Http;
+            string targetKey = TargetKey(target);
+            var uploaded = new List<UploadedFile>();
+
             var sent = new List<CollectedFile>();
             string? failure = null;
             int attempts = 1 + Math.Max(0, job.RetryCount);
@@ -341,6 +350,8 @@ namespace DataSend.Services {
                         string? location = await session.UploadAsync(item.LocalPath, item.RelativePath, cancellationToken).ConfigureAwait(false);
                         if (location == null) {
                             entry.Warnings.Add($"Am Ziel schon vorhanden, ausgelassen: {item.RelativePath}");
+                        } else if (keepsTrack) {
+                            uploaded.Add(new UploadedFile { Target = targetKey, Root = path, Path = location, TimeUtc = start.ToUniversalTime() });
                         }
                         // Auch eine ausgelassene Datei ist erledigt; sonst käme sie bei jedem Lauf wieder.
                         sent.AddRange(item.Sources);
@@ -372,6 +383,7 @@ namespace DataSend.Services {
 
             entry.Files = sent.Select(f => f.Path).ToList();
             entry.TotalBytes = sent.Sum(f => f.Size);
+            JobStateStore.RecordUploads(job.Id, uploaded);
 
             bool degraded = !partial && Finish(job, entry, start, sent, done: sent.Count > 0, failure, progress);
             if (failure != null) {
@@ -380,12 +392,86 @@ namespace DataSend.Services {
                 return;
             }
 
+            int deleted = 0;
+            if (keepsTrack) {
+                (deleted, bool clean) = await DeleteExpiredAsync(job, target, targetKey, start, entry, progress, cancellationToken).ConfigureAwait(false);
+                degraded |= !clean;
+            }
+
             if (job.NotifyByMail && !partial) {
                 degraded |= !await NotifyAsync(job, entry, context, tempDirectory, progress, cancellationToken).ConfigureAwait(false);
             }
 
             entry.Status = degraded ? RunStatus.Warning : RunStatus.Success;
             entry.Message = $"{sent.Count} Datei(en) per {kindName} übertragen, {ByteFormatter.Format(entry.TotalBytes)}.";
+            if (deleted > 0) {
+                entry.Message += $" {deleted} alte Datei(en) am Ziel gelöscht.";
+            }
+        }
+
+        /// <summary>Kennzeichnet ein Ziel für die Liste der hochgeladenen Dateien – ohne Passwort und ohne Pfad.</summary>
+        internal static string TargetKey(TransferTarget target) {
+            return $"{target.Kind}|{target.Host.Trim()}|{target.Port}|{target.User.Trim()}|{target.Container.Trim()}".ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// Löscht am Ziel, was dieser Auftrag vor mehr als <see cref="SendJob.TargetRetentionDays"/> Tagen
+        /// dorthin geliefert hat. Fremde Dateien im Zielordner bleiben unberührt.
+        /// </summary>
+        /// <returns>Anzahl der gelöschten Dateien und ob alles geklappt hat.</returns>
+        private async Task<(int Deleted, bool Clean)> DeleteExpiredAsync(SendJob job, TransferTarget target, string targetKey, DateTime start,
+            RunHistoryEntry entry, IProgress<string>? progress, CancellationToken cancellationToken) {
+            DateTime cutoff = start.ToUniversalTime().AddDays(-job.TargetRetentionDays);
+            List<UploadedFile> due = JobStateStore.Get(job.Id).Uploaded.Where(u => u.Target == targetKey && u.TimeUtc < cutoff).ToList();
+            if (due.Count == 0) {
+                return (0, true);
+            }
+
+            progress?.Report("Alte Dateien am Ziel werden gelöscht …");
+            var gone = new List<UploadedFile>();
+            var given = new List<UploadedFile>();
+            string? problem = null;
+            int failed = 0;
+
+            // Ein Zielordner mit Datum im Namen war bei jedem Lauf ein anderer; je Ordner eine Verbindung.
+            foreach (IGrouping<string, UploadedFile> group in due.GroupBy(u => u.Root, StringComparer.Ordinal)) {
+                ITransferSession? session = null;
+                try {
+                    session = await fileTransports(target.Kind).OpenAsync(target, group.Key, cancellationToken).ConfigureAwait(false);
+                    if (!(session is IRemoteCleanup cleanup)) {
+                        given.AddRange(group);
+                        continue;
+                    }
+                    foreach (UploadedFile file in group) {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        try {
+                            await cleanup.DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
+                            gone.Add(file);
+                        } catch (Exception ex) when (!(ex is OperationCanceledException)) {
+                            failed++;
+                            problem ??= Describe(ex);
+                            // Was sich einen Monat lang nicht löschen ließ, wird nicht ewig weiter versucht.
+                            if (file.TimeUtc < cutoff.AddDays(-30)) {
+                                given.Add(file);
+                            }
+                        }
+                    }
+                } catch (Exception ex) when (!(ex is OperationCanceledException)) {
+                    failed += group.Count(f => !gone.Contains(f));
+                    problem ??= Describe(ex);
+                } finally {
+                    if (session != null) {
+                        await DisposeQuietlyAsync(session).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            JobStateStore.ForgetUploads(job.Id, gone.Concat(given).ToList());
+            if (failed > 0) {
+                Logger.Warn($"Auftrag '{job.Name}': {failed} alte Datei(en) am Ziel nicht gelöscht: {problem}", "JobRunner");
+                entry.Warnings.Add($"{failed} alte Datei(en) am Ziel ließen sich nicht löschen: {problem}");
+            }
+            return (gone.Count, failed == 0);
         }
 
         // Je Datei ein Eintrag mit ihrem Platz am Ziel – oder ein einziger für das ZIP-Archiv.
@@ -551,7 +637,7 @@ namespace DataSend.Services {
             };
 
             if (context.PartCount > 1 && !(job.Subject ?? string.Empty).Contains("{part", StringComparison.OrdinalIgnoreCase)) {
-                mail.Subject += $" (Teil {context.Part} von {context.PartCount})";
+                mail.Subject += " " + L.T($"(Teil {context.Part} von {context.PartCount})");
             }
 
             if (context.Files.Count == 0 || !attach) {

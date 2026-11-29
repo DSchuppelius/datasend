@@ -51,6 +51,31 @@ namespace DataSend.Services {
             }
         }
 
+        /// <summary>Welche Exe der Autostart startet; <c>null</c>, wenn keiner eingetragen ist.</summary>
+        public static string? AutostartExePath() {
+            try {
+                using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey)) {
+                    return ExeFromCommandLine(key?.GetValue(RunValue) as string);
+                }
+            } catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is IOException) {
+                return null;
+            }
+        }
+
+        // "C:\Pfad mit Leerzeichen\DataSend.exe" /agent /logon → der Pfad zwischen den Anführungszeichen.
+        internal static string? ExeFromCommandLine(string? commandLine) {
+            string text = (commandLine ?? string.Empty).Trim();
+            if (text.Length == 0) {
+                return null;
+            }
+            if (text.StartsWith('"')) {
+                int end = text.IndexOf('"', 1);
+                return end > 1 ? text.Substring(1, end - 1) : null;
+            }
+            int space = text.IndexOf(' ');
+            return space < 0 ? text : text.Substring(0, space);
+        }
+
         public static bool IsAutostartRegistered() {
             try {
                 using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey)) {

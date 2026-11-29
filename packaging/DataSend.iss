@@ -36,12 +36,17 @@ UninstallDisplayName=DataSend
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Ein laufender Hintergrund-Agent hält die Exe offen und wird für das Update geschlossen. Von
-; selbst startet er nicht wieder – das übernimmt DataSend beim nächsten Öffnen oder Anmelden.
+; Ein laufender Hintergrund-Agent hält die Exe offen und wird für das Update geschlossen. Agenten
+; bis Version 1.2 reagieren auf die Aufforderung nicht; deshalb beendet der Installer sie notfalls
+; hart (force) – sonst bräche das Update mit "Datei in Benutzung" ab. Von selbst startet der Agent
+; nicht wieder – das übernimmt DataSend beim nächsten Öffnen oder Anmelden.
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
+; Der Assistent richtet sich nach der Sprache von Windows, wie DataSend selbst.
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -63,3 +68,11 @@ Filename: "{app}\DataSend.exe"; Parameters: "/uninstall"; RunOnceId: "DataSendCl
 [Run]
 ; Als der Benutzer, der die Einrichtung gestartet hat – nicht mit den Administratorrechten des Installers.
 Filename: "{app}\DataSend.exe"; Description: "{cm:LaunchProgram,DataSend}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Update aus DataSend heraus: Es ruft den Installer mit /SILENT /RELAUNCH=1 auf und startet danach von selbst wieder.
+Filename: "{app}\DataSend.exe"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

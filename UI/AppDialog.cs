@@ -51,13 +51,14 @@ namespace DataSend.UI {
             Text = caption;
             EnableMinimizeButton = false;
             ShowInTaskbar = false;
-            Font = new Font("Segoe UI", 9.75f);
+            Font = Dpi.Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.None;
 
             int textWidth = DialogWidth - TextLeft - Gutter;
-            int maxTextHeight = Math.Max(120, Screen.PrimaryScreen.WorkingArea.Height / 2);
+            // Gemessen wird in Bildschirmpixeln; das Fenster wird aber im Entwurfsmaß aufgebaut und erst beim Laden vergrößert.
+            int maxTextHeight = Math.Max(120, Dpi.Unscale(Screen.PrimaryScreen.WorkingArea.Height) / 2);
             const TextFormatFlags measure = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
-            int measured = TextRenderer.MeasureText(text ?? string.Empty, Font, new Size(textWidth, 0), measure).Height;
+            int measured = Dpi.Unscale(TextRenderer.MeasureText(text ?? string.Empty, Font, new Size(Dpi.S(textWidth), 0), measure).Height);
             bool scrolling = measured > maxTextHeight;
             int bodyHeight = Math.Min(measured, maxTextHeight);
 
@@ -66,7 +67,7 @@ namespace DataSend.UI {
                 AutoEllipsis = true,
                 UseMnemonic = false,
                 Text = caption,
-                Font = new Font("Segoe UI Semibold", 13f),
+                Font = Dpi.Font("Segoe UI Semibold", 13f),
                 Location = new Point(TextLeft, Gutter - 4),
                 Size = new Size(textWidth, 28)
             };
@@ -208,7 +209,7 @@ namespace DataSend.UI {
                 case MessageBoxIcon.Information: kind = IconKind.Info; tone = Tone.Accent; break;
                 default: return;
             }
-            Icons.Draw(e.Graphics, kind, new RectangleF(Gutter, Gutter, IconBoxSize - 8, IconBoxSize - 8), AppTheme.ToneColor(tone), 1.6f);
+            Icons.Draw(e.Graphics, kind, new RectangleF(Dpi.S(Gutter), Dpi.S(Gutter), Dpi.S(IconBoxSize - 8), Dpi.S(IconBoxSize - 8)), AppTheme.ToneColor(tone), 1.6f);
         }
     }
 }

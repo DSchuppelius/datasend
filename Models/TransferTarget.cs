@@ -124,6 +124,18 @@ namespace DataSend.Models {
         /// </summary>
         public bool VerifyUpload { get; set; } = true;
 
+        /// <summary>
+        /// Zusätzlich zur Größe die Prüfsumme vergleichen, wo das Ziel eine liefert oder beim Hochladen
+        /// selbst prüft. Kostet einen zweiten Lesedurchgang über die lokale Datei.
+        /// </summary>
+        public bool VerifyChecksum { get; set; }
+
+        /// <summary>
+        /// Obergrenze für den Upload in KB/s, vom Lauf aus dem Auftrag übernommen; 0 = ungebremst.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int RateLimitKb { get; set; }
+
         /// <summary>FTPS, WebDAV und HTTP: auch selbst signierte oder abgelaufene Zertifikate annehmen.</summary>
         public bool AcceptInvalidCertificates { get; set; }
 

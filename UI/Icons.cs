@@ -53,7 +53,7 @@ namespace DataSend.UI {
                 g.TranslateTransform(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f);
                 g.ScaleTransform(size / 24f, size / 24f);
 
-                using (var pen = new Pen(color, stroke * 24f / size) {
+                using (var pen = new Pen(color, Dpi.S(stroke) * 24f / size) {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,
                     LineJoin = LineJoin.Round

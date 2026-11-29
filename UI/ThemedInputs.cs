@@ -98,18 +98,18 @@ namespace DataSend.UI {
             Color background = Enabled && (hovering || pressed) ? hover : fill;
             bool focusCue = Focused && ShowFocusCues && Enabled;
 
-            using (var path = AppTheme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 3))
+            using (var path = AppTheme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Dpi.S(3)))
             using (var brush = new SolidBrush(background))
             using (var pen = new Pen(focusCue ? AppTheme.Accent : border, focusCue ? 2f : 1f)) {
                 g.FillPath(brush, path);
                 g.DrawPath(pen, path);
             }
 
-            const int iconSize = 16;
-            const int iconGap = 9;
+            int iconSize = Dpi.S(16);
+            int iconGap = Dpi.S(9);
             Size textSize = TextRenderer.MeasureText(g, Text, Font, Size, TextFormatFlags.NoPrefix);
             int contentWidth = textSize.Width + (icon != IconKind.None ? iconSize + iconGap : 0);
-            int x = Math.Max(4, (Width - contentWidth) / 2);
+            int x = Math.Max(Dpi.S(4), (Width - contentWidth) / 2);
 
             if (icon != IconKind.None) {
                 Icons.Draw(g, icon, new RectangleF(x, (Height - iconSize) / 2f, iconSize, iconSize), fore);
@@ -123,8 +123,8 @@ namespace DataSend.UI {
 
     /// <summary>CheckBox mit gezeichnetem Kästchen (die native Glyphe bleibt sonst hell).</summary>
     public class ThemedCheckBox : CheckBox, IThemedControl {
-        private const int BoxSize = 16;
-        private const int TextGap = 8;
+        private static readonly int BoxSize = Dpi.S(16);
+        private static readonly int TextGap = Dpi.S(8);
         private bool hovering;
 
         public ThemedCheckBox() {
@@ -140,7 +140,7 @@ namespace DataSend.UI {
 
         public override Size GetPreferredSize(Size proposedSize) {
             Size text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix);
-            return new Size(BoxSize + TextGap + text.Width + 2, Math.Max(22, text.Height + 4));
+            return new Size(BoxSize + TextGap + text.Width + Dpi.S(2), Math.Max(Dpi.S(22), text.Height + Dpi.S(4)));
         }
 
         /// <summary>Zeichnet das Kästchen; auch die Zeilen einer Tabelle verwenden es.</summary>
@@ -148,7 +148,7 @@ namespace DataSend.UI {
             Color accent = enabled ? AppTheme.Accent : Color.FromArgb(110, AppTheme.Accent);
             Color border = isChecked || (hovering && enabled) ? accent : AppTheme.InputBorder;
 
-            using (var path = AppTheme.RoundedPath(box, 2))
+            using (var path = AppTheme.RoundedPath(box, Dpi.S(2)))
             using (var brush = new SolidBrush(isChecked ? accent : AppTheme.SurfaceAlt))
             using (var pen = new Pen(border)) {
                 g.FillPath(brush, path);
@@ -156,15 +156,17 @@ namespace DataSend.UI {
             }
 
             if (isChecked) {
-                using (var pen = new Pen(AppTheme.OnAccent, 2f) {
+                // Der Haken ist für ein Kästchen von 16 Pixeln entworfen und wächst mit ihm.
+                float unit = (box.Width + 1) / 16f;
+                using (var pen = new Pen(AppTheme.OnAccent, 2f * unit) {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,
                     LineJoin = LineJoin.Round
                 }) {
                     g.DrawLines(pen, new[] {
-                        new PointF(box.X + 3.6f, box.Y + 8f),
-                        new PointF(box.X + 6.6f, box.Y + 11f),
-                        new PointF(box.X + 11.8f, box.Y + 4.8f)
+                        new PointF(box.X + 3.6f * unit, box.Y + 8f * unit),
+                        new PointF(box.X + 6.6f * unit, box.Y + 11f * unit),
+                        new PointF(box.X + 11.8f * unit, box.Y + 4.8f * unit)
                     });
                 }
             }
@@ -214,7 +216,8 @@ namespace DataSend.UI {
         public ThemedComboBox() {
             DrawMode = DrawMode.OwnerDrawFixed;
             FlatStyle = FlatStyle.Flat;
-            ItemHeight = 20;
+            // Die Zeilenhöhe bestimmt auch die Höhe des Feldes; sie wächst mit der Schrift.
+            ItemHeight = Dpi.S(20);
             ApplyTheme();
         }
 
@@ -238,7 +241,7 @@ namespace DataSend.UI {
             }
 
             if (e.Index >= 0) {
-                var textBounds = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 6), e.Bounds.Height);
+                var textBounds = new Rectangle(e.Bounds.X + Dpi.S(6), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Dpi.S(6)), e.Bounds.Height);
                 Color fore = Enabled ? AppTheme.Text : AppTheme.SubtleText;
                 TextRenderer.DrawText(e.Graphics, Services.L.T(GetItemText(Items[e.Index])), Font, textBounds, fore,
                     TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
@@ -272,7 +275,7 @@ namespace DataSend.UI {
         private void PaintChrome() {
             using (Graphics g = Graphics.FromHwnd(Handle)) {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                const int arrowWidth = 24;
+                int arrowWidth = Dpi.S(24);
                 var arrowZone = new Rectangle(Width - arrowWidth, 1, arrowWidth - 1, Height - 2);
                 using (var brush = new SolidBrush(AppTheme.SurfaceAlt)) {
                     g.FillRectangle(brush, arrowZone);
@@ -283,10 +286,11 @@ namespace DataSend.UI {
                 }
 
                 Color arrowColor = Enabled ? AppTheme.Text : AppTheme.SubtleText;
-                float arrowTop = (Height - 16) / 2f;
-                Icons.Draw(g, IconKind.ChevronDown, new RectangleF(Width - arrowWidth + 3, arrowTop, 16f, 16f), arrowColor, 1.6f);
+                float arrowSize = Dpi.S(16f);
+                float arrowTop = (Height - arrowSize) / 2f;
+                Icons.Draw(g, IconKind.ChevronDown, new RectangleF(Width - arrowWidth + Dpi.S(3), arrowTop, arrowSize, arrowSize), arrowColor, 1.6f);
 
-                using (var outline = AppTheme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 3))
+                using (var outline = AppTheme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Dpi.S(3)))
                 using (var outside = new Region(new Rectangle(0, 0, Width, Height)))
                 using (var parentBrush = new SolidBrush(AppTheme.EffectiveBack(this)))
                 using (var pen = new Pen(Focused ? AppTheme.Accent : AppTheme.InputBorder)) {

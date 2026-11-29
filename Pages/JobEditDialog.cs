@@ -88,7 +88,9 @@ namespace DataSend.Pages {
         private bool switchingTarget;
         private ThemedComboBox targetIndexCombo = null!;
         private ThemedButton removeTargetButton = null!;
-        private ThemedCheckBox verifyCheck = null!;
+        private ThemedComboBox verifyCombo = null!;
+        private ThemedNumericUpDown rateNumber = null!;
+        private ThemedNumericUpDown retentionNumber = null!;
         private ThemedCheckBox detectByContentCheck = null!;
 
         // Erweitert
@@ -358,7 +360,7 @@ namespace DataSend.Pages {
 
             existsLabel = Ui.Label(tab, "Schon vorhanden", LabelLeft, 234);
             existsCombo = Ui.Combo(tab, FieldLeft, 230, 340, "Überschreiben", "Unter neuem Namen ablegen", "Auslassen");
-            verifyCheck = Ui.Check(tab, "Nach dem Hochladen prüfen", 504, 231);
+            verifyCombo = Ui.Combo(tab, 504, 230, 208, "Nicht prüfen", "Größe prüfen", "Größe und Prüfsumme prüfen");
             keepStructureCheck = Ui.Check(tab, "Unterordner der Quelle am Ziel nachbilden", FieldLeft, 262);
             tempNameCheck = Ui.Check(tab, "Erst als „.part“ hochladen, dann umbenennen (keine halben Dateien am Ziel)", FieldLeft, 288);
             targetCertificatesCheck = Ui.Check(tab, "Auch ungültige Zertifikate annehmen (interne Server)", FieldLeft, 314);
@@ -421,12 +423,14 @@ namespace DataSend.Pages {
             bool folder = kind == TransferKind.Folder;
 
             // Azure braucht zwei lange Felder; sie rücken dafür an den Platz von Server und Benutzer.
-            endpointLabel.Location = new Point(LabelLeft, azure ? 40 : 136);
-            endpointBox.Location = new Point(FieldLeft, azure ? 36 : 132);
-            endpointBox.Width = azure ? 562 : 440;
-            passwordLabel.Location = new Point(azure ? LabelLeft : 420, 72);
-            passwordBox.Location = new Point(azure ? FieldLeft : 490, 68);
-            passwordBox.Width = azure ? 562 : 222;
+            // Die Plätze stammen von Nachbarfeldern statt aus festen Zahlen: Das Fenster ist auf
+            // Bildschirmen mit 150 % oder 200 % vergrößert, und die Felder liegen dann woanders.
+            endpointLabel.Location = azure ? hostLabel.Location : keyLabel.Location;
+            endpointBox.Location = azure ? hostBox.Location : keyBox.Location;
+            endpointBox.Width = azure ? headersBox.Width : keyBox.Width;
+            passwordLabel.Location = new Point(azure ? userLabel.Left : portLabel.Left, userLabel.Top);
+            passwordBox.Location = new Point(azure ? userBox.Left : regionBox.Left, userBox.Top);
+            passwordBox.Width = azure ? headersBox.Width : regionBox.Width;
 
             targetMailHint.Visible = mail;
             SetVisible(server, hostLabel, hostBox, portLabel, portNumber);
@@ -434,7 +438,7 @@ namespace DataSend.Pages {
             SetVisible(s3 || kind == TransferKind.OneDrive || google, containerLabel, containerBox);
             SetVisible(s3 || kind == TransferKind.OneDrive, regionLabel, regionBox);
             // Ohne das Feld daneben ist Platz für eine ganze Ordner-Adresse.
-            containerBox.Width = google ? 440 : 250;
+            containerBox.Width = google ? keyBox.Width : hostBox.Width;
             SetVisible(server || web || s3 || signIn || folder, userLabel, userBox);
             SetVisible(server || web || s3 || google || folder || azure, passwordLabel, passwordBox);
             userBox.PlaceholderText = folder ? "nur für Freigaben mit eigener Anmeldung" : string.Empty;
@@ -452,7 +456,7 @@ namespace DataSend.Pages {
             SetVisible(signIn, signInButton, signInLabel);
             cloudHintLabel.Visible = signIn || azure;
             targetSeparator.Visible = !mail;
-            SetVisible(!mail && kind != TransferKind.Http, existsLabel, existsCombo, verifyCheck);
+            SetVisible(!mail && kind != TransferKind.Http, existsLabel, existsCombo, verifyCombo);
             // Cloud-Speicher zeigen eine Datei ohnehin erst, wenn sie vollständig da ist.
             tempNameCheck.Visible = kind == TransferKind.Folder || server || kind == TransferKind.WebDav;
             keepStructureCheck.Visible = !mail;
@@ -622,7 +626,7 @@ namespace DataSend.Pages {
             existsCombo.SelectedIndex = (int)target.WhenExists;
             keepStructureCheck.Checked = target.KeepFolderStructure;
             tempNameCheck.Checked = target.UseTempName;
-            verifyCheck.Checked = target.VerifyUpload;
+            verifyCombo.SelectedIndex = !target.VerifyUpload ? 0 : target.VerifyChecksum ? 2 : 1;
             targetCertificatesCheck.Checked = target.AcceptInvalidCertificates;
             targetCombo.SelectedIndex = (int)target.Kind;
             Ui.SetValue(portNumber, target.Port > 0 ? target.Port : target.Kind == TransferKind.Sftp ? 22 : 21);
@@ -632,7 +636,8 @@ namespace DataSend.Pages {
         private TransferTarget ReadTarget() {
             TransferTarget target = targets[currentTarget].Clone();
             target.Kind = SelectedTargetKind;
-            target.VerifyUpload = verifyCheck.Checked;
+            target.VerifyUpload = verifyCombo.SelectedIndex != 0;
+            target.VerifyChecksum = verifyCombo.SelectedIndex == 2;
             // Vier Zielarten nutzen das Feld "Host" je auf ihre Weise: Server, S3-Endpunkt, Azure-Container, Mandant.
             target.Host = target.Kind == TransferKind.S3 || target.Kind == TransferKind.AzureBlob ? endpointBox.Text.Trim()
                 : target.Kind == TransferKind.OneDrive ? regionBox.Text.Trim()
@@ -1126,6 +1131,16 @@ namespace DataSend.Pages {
                 FieldLeft, 294, 562, subtle: true);
             commandHint.AutoEllipsis = false;
             commandHint.Height = 36;
+
+            tab.Controls.Add(new Panel { Location = new Point(0, 340), Size = new Size(TabWidth, 1), Tag = "separator" });
+
+            Ui.Label(tab, "Bandbreite", LabelLeft, 358);
+            rateNumber = Ui.Number(tab, FieldLeft, 354, 70, 0, 1000000, 0);
+            Ui.Label(tab, "KB/s (0 = ungebremst)", FieldLeft + 80, 358, subtle: true);
+            // Gelöscht wird nur, was dieser Auftrag selbst hochgeladen hat – nie fremde Dateien im Zielordner.
+            Ui.Label(tab, "Am Ziel löschen nach", 400, 358);
+            retentionNumber = Ui.Number(tab, 530, 354, 70, 0, 36500, 0);
+            Ui.Label(tab, "Tagen (0 = nie)", 610, 358, subtle: true);
             return tab;
         }
 
@@ -1167,6 +1182,8 @@ namespace DataSend.Pages {
             preCommandBox.Text = job.PreCommand;
             postCommandBox.Text = job.PostCommand;
             Ui.SetValue(commandTimeoutNumber, job.CommandTimeoutSeconds);
+            Ui.SetValue(rateNumber, job.MaxKilobytesPerSecond);
+            Ui.SetValue(retentionNumber, job.TargetRetentionDays);
 
             toBox.Text = job.To;
             ccBox.Text = job.Cc;
@@ -1432,6 +1449,8 @@ namespace DataSend.Pages {
             job.PreCommand = preCommandBox.Text.Trim();
             job.PostCommand = postCommandBox.Text.Trim();
             job.CommandTimeoutSeconds = (int)commandTimeoutNumber.Value;
+            job.MaxKilobytesPerSecond = (int)rateNumber.Value;
+            job.TargetRetentionDays = (int)retentionNumber.Value;
             job.Name = nameBox.Text.Trim();
             job.Enabled = enabledCheck.Checked;
             job.Sources = sources;

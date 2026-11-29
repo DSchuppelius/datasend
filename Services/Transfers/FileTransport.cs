@@ -14,6 +14,12 @@ namespace DataSend.Services.Transfers {
         Task<string?> UploadAsync(string localPath, string relativePath, CancellationToken cancellationToken);
     }
 
+    /// <summary>Verbindungen, die am Ziel auch wieder löschen können.</summary>
+    public interface IRemoteCleanup {
+        /// <param name="location">Was <see cref="ITransferSession.UploadAsync"/> für die Datei geliefert hat.</param>
+        Task DeleteAsync(string location, CancellationToken cancellationToken);
+    }
+
     /// <summary>Ein Übertragungsweg. Die Schnittstelle erlaubt Tests ohne Server.</summary>
     public interface IFileTransport {
         /// <param name="path">Zielordner bzw. Adresse mit aufgelösten Platzhaltern.</param>
@@ -124,7 +130,7 @@ namespace DataSend.Services.Transfers {
     /// vorhandene Dateien behandeln, auf Wunsch unter temporärem Namen hochladen. Die Unterklassen
     /// liefern nur die vier Grundoperationen; alle Pfade sind relativ zum Zielordner ("/" getrennt).
     /// </summary>
-    public abstract class FolderSessionBase : ITransferSession {
+    public abstract class FolderSessionBase : ITransferSession, IRemoteCleanup {
         private const string TempSuffix = ".part";
         private readonly TransferTarget target;
         private readonly HashSet<string> knownDirectories = new HashSet<string>(StringComparer.Ordinal);
@@ -170,47 +176,136 @@ namespace DataSend.Services.Transfers {
             get { return string.Empty; }
         }
 
-        // Angefangene Uploads dieses Prozesses: Ziel → Stand der lokalen Datei. Nur wenn beides beim
-        // nächsten Versuch noch passt, darf an die halbe Datei am Ziel angehängt werden.
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> StartedUploads =
-            new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-
-        private static string LocalState(string localPath) {
-            var info = new FileInfo(localPath);
-            return $"{info.LastWriteTimeUtc.Ticks}|{info.Length}";
-        }
-
         /// <summary>
-        /// Während <see cref="PutAsync"/>: True, wenn ein früherer Versuch in diesem Prozess dieselbe,
-        /// unveränderte Datei an dieselbe Stelle begonnen hat – dann darf an den Rest am Ziel
-        /// angehängt werden. Sonst ist ein Rest von irgendwann und wird überschrieben.
+        /// Während <see cref="PutAsync"/>: True, wenn ein früherer Versuch dieselbe, unveränderte Datei
+        /// an dieselbe Stelle begonnen hat – dann darf an den Rest am Ziel angeknüpft werden. Sonst
+        /// ist ein Rest von irgendwann und wird überschrieben.
         /// </summary>
         protected bool MayResume { get; private set; }
 
+        /// <summary>
+        /// Während <see cref="PutAsync"/>, wenn <see cref="MayResume"/> gilt: was sich der frühere
+        /// Versuch mit <see cref="SaveResumeToken"/> gemerkt hat; sonst leer.
+        /// </summary>
+        protected string ResumeToken { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// Während <see cref="PutAsync"/>: der Vermerk eines Versuchs mit einem älteren Stand der Datei.
+        /// Fortsetzen lässt er sich nicht, aber das Ziel kann den Rest dazu wegräumen.
+        /// </summary>
+        protected string StaleResumeToken { get; private set; } = string.Empty;
+
+        private string currentKey = string.Empty;
+        private string currentState = string.Empty;
+        private bool currentPersisted;
+
+        /// <summary>
+        /// Merkt sich während <see cref="PutAsync"/>, woran ein neuer Versuch anknüpfen kann: die
+        /// Upload-Adresse, die Sitzung oder die Upload-ID des Ziels.
+        /// </summary>
+        protected void SaveResumeToken(string token) {
+            if (currentKey.Length > 0) {
+                UploadMarks.Set(currentKey, currentState, token, currentPersisted);
+            }
+        }
+
         /// <summary>Tests merken damit einen begonnenen Upload vor, als wäre ein Versuch abgebrochen.</summary>
-        internal static void RememberStartedUpload(string resumeScope, string path, string localPath) {
-            StartedUploads[resumeScope + "|" + path] = LocalState(localPath);
+        internal static void RememberStartedUpload(string resumeScope, string path, string localPath, string token = "") {
+            UploadMarks.Set(resumeScope + "|" + path, UploadMarks.LocalState(localPath), token, persist: false);
+        }
+
+        protected TransferTarget Target {
+            get { return target; }
+        }
+
+        // --- Drosselung ---
+
+        private Pacer? pacer;
+
+        private Pacer? Pacer {
+            get {
+                if (pacer == null && target.RateLimitKb > 0) {
+                    pacer = new Pacer(target.RateLimitKb * 1024L);
+                }
+                return pacer;
+            }
+        }
+
+        /// <summary>Bremst den Strom auf die Rate des Auftrags; ohne Grenze kommt er unverändert zurück.</summary>
+        protected Stream Throttle(Stream source) {
+            Pacer? current = Pacer;
+            return current == null ? source : new ThrottledStream(source, current);
+        }
+
+        /// <summary>Ein Stück aus dem Puffer als Inhalt einer Anfrage, gebremst auf die Rate des Auftrags.</summary>
+        protected HttpContent Chunk(byte[] buffer, int count) {
+            Pacer? current = Pacer;
+            if (current == null) {
+                return new ByteArrayContent(buffer, 0, count);
+            }
+            return new StreamContent(new ThrottledStream(new MemoryStream(buffer, 0, count, writable: false), current));
+        }
+
+        // --- Prüfen ---
+
+        /// <summary>
+        /// Vergleicht die Prüfsumme der Datei am Ziel mit der lokalen. <c>null</c>, wenn das Ziel keine
+        /// verrät – dann bleibt es beim Vergleich der Größe.
+        /// </summary>
+        protected virtual Task<bool?> ChecksumMatchesAsync(string localPath, string path, CancellationToken cancellationToken) {
+            return Task.FromResult<bool?>(null);
+        }
+
+        // --- Aufräumen ---
+
+        /// <summary>Löscht eine Datei am Ziel; eine, die es nicht mehr gibt, ist kein Fehler.</summary>
+        protected abstract Task RemoveAsync(string path, CancellationToken cancellationToken);
+
+        public Task DeleteAsync(string location, CancellationToken cancellationToken) {
+            return RemoveAsync(Normalize(location), cancellationToken);
         }
 
         private async Task PutAndVerifyAsync(string localPath, string path, CancellationToken cancellationToken) {
-            string key = ResumeScope + "|" + path;
-            string localState = LocalState(localPath);
-            MayResume = ResumeScope.Length > 0 && StartedUploads.TryGetValue(key, out string? started) && started == localState;
-            if (ResumeScope.Length > 0) {
-                StartedUploads[key] = localState;
+            string scope = ResumeScope;
+            currentKey = scope.Length > 0 ? scope + "|" + path : string.Empty;
+            currentState = UploadMarks.LocalState(localPath);
+            currentPersisted = currentKey.Length > 0 && new FileInfo(localPath).Length >= UploadMarks.PersistFrom;
+
+            UploadMark? mark = currentKey.Length > 0 ? UploadMarks.Get(currentKey) : null;
+            MayResume = mark != null && mark.State == currentState;
+            ResumeToken = MayResume ? UploadMarks.Token(mark) : string.Empty;
+            StaleResumeToken = MayResume ? string.Empty : UploadMarks.Token(mark);
+            if (currentKey.Length > 0 && !MayResume) {
+                UploadMarks.Set(currentKey, currentState, string.Empty, currentPersisted);
             }
+
             await PutAsync(localPath, path, cancellationToken).ConfigureAwait(false);
 
-            if (target.VerifyUpload) {
-                long expected = new FileInfo(localPath).Length;
-                long? actual = await GetSizeAsync(path, cancellationToken).ConfigureAwait(false);
-                if (actual.HasValue && actual.Value != expected) {
-                    // Als Verbindungsfehler gemeldet, damit der Lauf es noch einmal versucht.
-                    throw new IOException(
-                        $"{Path.GetFileName(localPath)} ist unvollständig angekommen: {actual.Value} von {expected} Bytes.");
+            try {
+                if (target.VerifyUpload) {
+                    long expected = new FileInfo(localPath).Length;
+                    long? actual = await GetSizeAsync(path, cancellationToken).ConfigureAwait(false);
+                    if (actual.HasValue && actual.Value != expected) {
+                        // Als Verbindungsfehler gemeldet, damit der Lauf es noch einmal versucht.
+                        throw new IOException(
+                            $"{Path.GetFileName(localPath)} ist unvollständig angekommen: {actual.Value} von {expected} Bytes.");
+                    }
+                    if (target.VerifyChecksum
+                        && await ChecksumMatchesAsync(localPath, path, cancellationToken).ConfigureAwait(false) == false) {
+                        throw new IOException($"{Path.GetFileName(localPath)} ist verändert angekommen: Die Prüfsumme am Ziel stimmt nicht.");
+                    }
                 }
+            } catch (IOException) {
+                // Was jetzt am Ziel liegt, ist kein brauchbarer Anfang; der nächste Versuch beginnt von vorn.
+                if (currentKey.Length > 0) {
+                    UploadMarks.Remove(currentKey, currentPersisted);
+                }
+                throw;
             }
-            StartedUploads.TryRemove(key, out _);
+            if (currentKey.Length > 0) {
+                UploadMarks.Remove(currentKey, currentPersisted);
+            }
+            currentKey = string.Empty;
         }
 
         public abstract ValueTask DisposeAsync();
@@ -358,12 +453,28 @@ namespace DataSend.Services.Transfers {
             }
 
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
-                using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true))
+                using (Stream source = Throttle(new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)))
                 using (var destination = new FileStream(Local(path), FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true)) {
                     await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
                 }
                 // Wie beim Kopieren im Explorer behält die Datei ihr Änderungsdatum.
                 File.SetLastWriteTimeUtc(Local(path), File.GetLastWriteTimeUtc(localPath));
+            }
+
+            // Liest die Kopie zurück – auf einer Freigabe also noch einmal über das Netz.
+            protected override async Task<bool?> ChecksumMatchesAsync(string localPath, string path, CancellationToken cancellationToken) {
+                byte[] local = await Checksums.Sha256Async(localPath, cancellationToken).ConfigureAwait(false);
+                byte[] remote = await Checksums.Sha256Async(Local(path), cancellationToken).ConfigureAwait(false);
+                return local.AsSpan().SequenceEqual(remote);
+            }
+
+            protected override Task RemoveAsync(string path, CancellationToken cancellationToken) {
+                try {
+                    File.Delete(Local(path));
+                } catch (DirectoryNotFoundException) {
+                    // Der Ordner ist schon weg und die Datei mit ihm.
+                }
+                return Task.CompletedTask;
             }
 
             protected override Task MoveAsync(string from, string to, CancellationToken cancellationToken) {

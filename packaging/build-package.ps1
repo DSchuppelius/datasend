@@ -184,7 +184,7 @@ $zipPath = Join-Path $artifacts "DataSend-$Version.zip"
 if (Test-Path $zipPath) {
     Remove-Item $zipPath -Force
 }
-Compress-Archive -Path $publishedExe, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') `
+Compress-Archive -Path $publishedExe, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'README.en.md') `
     -DestinationPath $zipPath -CompressionLevel Optimal
 Write-Host "Paket erstellt: $zipPath" -ForegroundColor Green
 

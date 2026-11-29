@@ -12,14 +12,15 @@ namespace DataSend.UI {
             EnableMinimizeButton = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9.75f);
+            Font = Dpi.Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.None;
 
             const int width = 500;
             const int gutter = 24;
             int textWidth = width - 2 * gutter;
-            int promptHeight = TextRenderer.MeasureText(prompt, Font, new Size(textWidth, 0),
-                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height + 4;
+            // Gemessen wird in Bildschirmpixeln; das Fenster wird aber im Entwurfsmaß aufgebaut und erst beim Laden vergrößert.
+            int promptHeight = Dpi.Unscale(TextRenderer.MeasureText(prompt, Font, new Size(Dpi.S(textWidth), 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height) + 4;
 
             Controls.Add(new Label {
                 AutoSize = false,

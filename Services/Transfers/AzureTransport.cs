@@ -136,11 +136,19 @@ namespace DataSend.Services.Transfers {
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
                 string name = Path.GetFileName(localPath);
                 using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)) {
-                    if (source.Length <= SingleRequestLimit) {
+                    long total = source.Length;
+                    if (total <= SingleRequestLimit) {
                         using (HttpRequestMessage request = Request(HttpMethod.Put, BlobUrl(path))) {
                             request.Headers.TryAddWithoutValidation("x-ms-blob-type", "BlockBlob");
-                            request.Content = new StreamContent(source);
+                            byte[]? md5 = null;
+                            if (Target.VerifyChecksum) {
+                                md5 = await System.Security.Cryptography.MD5.HashDataAsync(source, cancellationToken).ConfigureAwait(false);
+                                source.Position = 0;
+                            }
+                            request.Content = new StreamContent(Throttle(source));
                             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                            // Mit dieser Kopfzeile lehnt Azure ab, was unterwegs verändert wurde.
+                            request.Content.Headers.ContentMD5 = md5;
                             using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
                                 await ThrowUnlessSuccessAsync(response, $"Azure-Upload von {name}", cancellationToken).ConfigureAwait(false);
                             }
@@ -148,22 +156,35 @@ namespace DataSend.Services.Transfers {
                         return;
                     }
 
+                    // Fortsetzen: Blöcke eines früheren Versuchs hebt Azure eine Woche lang auf.
+                    Dictionary<string, long> waiting = MayResume
+                        ? await UncommittedBlocksAsync(path, cancellationToken).ConfigureAwait(false)
+                        : new Dictionary<string, long>(StringComparer.Ordinal);
+
                     // Blöcke hochladen und am Ende zur Datei zusammensetzen. Alle Block-IDs müssen gleich lang sein.
                     var blockIds = new List<string>();
                     var buffer = new byte[BlockSize];
-                    while (true) {
-                        int read = await DropboxTransport.ReadFullAsync(source, buffer, cancellationToken).ConfigureAwait(false);
-                        if (read == 0) {
-                            break;
-                        }
+                    for (long offset = 0; offset < total; offset += BlockSize) {
+                        int size = (int)Math.Min(BlockSize, total - offset);
                         string blockId = Convert.ToBase64String(Encoding.ASCII.GetBytes(blockIds.Count.ToString("D6")));
+                        blockIds.Add(blockId);
+                        if (waiting.TryGetValue(blockId, out long present) && present == size) {
+                            continue;
+                        }
+                        source.Position = offset;
+                        int read = await DropboxTransport.ReadFullAsync(source, buffer.AsMemory(0, size), cancellationToken).ConfigureAwait(false);
+                        if (read != size) {
+                            throw new IOException($"{name} ist während des Uploads kürzer geworden.");
+                        }
                         using (HttpRequestMessage request = Request(HttpMethod.Put, BlobUrl(path, "comp=block&blockid=" + Uri.EscapeDataString(blockId)))) {
-                            request.Content = new ByteArrayContent(buffer, 0, read);
+                            request.Content = Chunk(buffer, read);
+                            if (Target.VerifyChecksum) {
+                                request.Content.Headers.ContentMD5 = System.Security.Cryptography.MD5.HashData(buffer.AsSpan(0, read));
+                            }
                             using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
                                 await ThrowUnlessSuccessAsync(response, $"Azure-Upload von {name}", cancellationToken).ConfigureAwait(false);
                             }
                         }
-                        blockIds.Add(blockId);
                     }
 
                     var list = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><BlockList>");
@@ -177,6 +198,42 @@ namespace DataSend.Services.Transfers {
                         using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
                             await ThrowUnlessSuccessAsync(response, $"Azure-Upload von {name} abschließen", cancellationToken).ConfigureAwait(false);
                         }
+                    }
+                }
+            }
+
+            /// <summary>Schon hochgeladene, noch nicht zusammengesetzte Blöcke: ID → Größe. Leer, wenn das Token nicht lesen darf.</summary>
+            private async Task<Dictionary<string, long>> UncommittedBlocksAsync(string path, CancellationToken cancellationToken) {
+                var blocks = new Dictionary<string, long>(StringComparer.Ordinal);
+                using (HttpRequestMessage request = Request(HttpMethod.Get, BlobUrl(path, "comp=blocklist&blocklisttype=uncommitted")))
+                using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
+                    if (!response.IsSuccessStatusCode) {
+                        return blocks;
+                    }
+                    try {
+                        var document = System.Xml.Linq.XDocument.Parse(await CloudHttp.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false));
+                        foreach (System.Xml.Linq.XElement block in document.Descendants("UncommittedBlocks").SelectMany(e => e.Elements("Block"))) {
+                            string id = block.Element("Name")?.Value ?? string.Empty;
+                            if (id.Length > 0 && long.TryParse(block.Element("Size")?.Value, out long size)) {
+                                blocks[id] = size;
+                            }
+                        }
+                    } catch (System.Xml.XmlException) {
+                        blocks.Clear();
+                    }
+                }
+                return blocks;
+            }
+
+            protected override string ResumeScope {
+                get { return $"azure|{container}|{prefix}"; }
+            }
+
+            protected override async Task RemoveAsync(string path, CancellationToken cancellationToken) {
+                using (HttpRequestMessage request = Request(HttpMethod.Delete, BlobUrl(path)))
+                using (HttpResponseMessage response = await CloudHttp.Client.SendAsync(request, cancellationToken).ConfigureAwait(false)) {
+                    if (response.StatusCode != HttpStatusCode.NotFound) {
+                        await ThrowUnlessSuccessAsync(response, "Azure-Blob löschen", cancellationToken).ConfigureAwait(false);
                     }
                 }
             }

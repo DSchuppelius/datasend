@@ -80,7 +80,7 @@ werden.
 ## Voraussetzungen zum lokalen Bauen
 
 - .NET 10 SDK
-- Für den Installer: Inno Setup 6.3 oder neuer
+- Für den Installer: Inno Setup 6.3 oder neuer (liegt es nicht am üblichen Ort, `-IsccPath` angeben)
 
 ## Pakete lokal erstellen
 
@@ -106,8 +106,22 @@ Aufträge, Einstellungen und Anmeldungen liegen je Benutzer unter `%APPDATA%\Dat
 die Protokolle unter `%LOCALAPPDATA%\DataSend`. Sie hängen nicht am Ort der Exe.
 
 - **Update:** Ein neuer Installer ersetzt die alte Version; Aufträge und Einstellungen
-  bleiben. Läuft der Hintergrund-Agent (Ordnerüberwachung), schließt ihn der Installer.
-  Er startet wieder, wenn DataSend geöffnet wird oder der Benutzer sich neu anmeldet.
+  bleiben. Läuft der Hintergrund-Agent (Ordnerüberwachung), schließt ihn der Installer: Ab
+  Version 1.3 beendet sich der Agent auf die Aufforderung selbst, ältere beendet der Installer
+  hart (`CloseApplications=force`). Der Installer bis 1.2.0 konnte das nicht und brach mit
+  „Datei in Benutzung“ ab, solange ein Agent lief. Der Agent startet wieder, wenn DataSend
+  geöffnet wird oder der Benutzer sich neu anmeldet.
+- **Update aus dem Programm:** DataSend lädt den Installer des neuesten Releases
+  (`DataSend-Setup-<Version>.exe`) und ruft ihn mit `/SILENT /RELAUNCH=1` auf; der Installer
+  startet DataSend danach wieder. Vorher prüft DataSend die Datei gegen die Prüfsumme, die
+  GitHub zum Release nennt, und – wenn das laufende Programm signiert ist – darauf, dass der
+  Installer dieselbe Signatur trägt. **Wechselt das Signaturzertifikat**, lehnen ältere
+  Fassungen den neuen Installer deshalb ab und verweisen auf die Release-Seite; das Update
+  auf die erste Fassung mit neuem Zertifikat geht dann einmal von Hand.
+- **Ohne Administratorrechte:** `DataSend-Setup-<Version>.exe /CURRENTUSER` installiert nur für
+  den angemeldeten Benutzer nach `%LOCALAPPDATA%\Programs\DataSend`. Ein späteres Update von Hand
+  braucht denselben Schalter – ohne ihn legt der Installer daneben eine zweite Installation für
+  alle Benutzer an. Das Update aus dem Programm setzt ihn selbst.
 - **Anderer Speicherort:** Die geplanten Aufgaben und der Autostart des Agenten merken
   sich den Pfad der Exe. Wer die Exe verschiebt oder von der portablen auf die
   installierte Fassung wechselt, öffnet danach jeden Auftrag einmal und speichert ihn –

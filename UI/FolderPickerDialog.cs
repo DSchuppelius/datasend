@@ -25,7 +25,7 @@ namespace DataSend.UI {
             EnableMinimizeButton = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 9f);
+            Font = Dpi.Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(560, 520);
 
@@ -34,7 +34,7 @@ namespace DataSend.UI {
                 AutoEllipsis = true,
                 UseMnemonic = false,
                 Text = title,
-                Font = new Font("Segoe UI Semibold", 13f),
+                Font = Dpi.Font("Segoe UI Semibold", 13f),
                 Location = new Point(24, 16),
                 Size = new Size(512, 28)
             };
@@ -44,7 +44,7 @@ namespace DataSend.UI {
                 Size = new Size(512, 346)
             };
 
-            treeIcons = new ImageList { ImageSize = new Size(18, 18), ColorDepth = ColorDepth.Depth32Bit };
+            treeIcons = new ImageList { ImageSize = Dpi.S(new Size(18, 18)), ColorDepth = ColorDepth.Depth32Bit };
             treeIcons.Images.Add(CreateFolderIcon());
 
             tree = new TreeView {
@@ -56,7 +56,7 @@ namespace DataSend.UI {
                 FullRowSelect = true,
                 HideSelection = false,
                 HotTracking = true,
-                ItemHeight = 26,
+                ItemHeight = Dpi.S(26),
                 ImageList = treeIcons,
                 PathSeparator = "\\"
             };

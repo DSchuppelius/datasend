@@ -92,7 +92,7 @@ namespace DataSend.UI {
             e.Graphics.Clear(AppTheme.Surface);
             if (title.Length > 0) {
                 using (var pen = new Pen(AppTheme.Separator)) {
-                    e.Graphics.DrawLine(pen, 20, 0, Width - 17, 0);
+                    e.Graphics.DrawLine(pen, Dpi.S(20), 0, Width - Dpi.S(17), 0);
                 }
             }
         }
@@ -105,7 +105,7 @@ namespace DataSend.UI {
 
             // Transparente Kind-Labels lassen die Karte verschoben neu zeichnen – die
             // Transformation muss erhalten bleiben, sonst erscheint der Titel in ihnen.
-            TextRenderer.DrawText(e.Graphics, Services.L.T(title), AppTheme.CardTitleFont, new Point(20, 12), AppTheme.Text,
+            TextRenderer.DrawText(e.Graphics, Services.L.T(title), AppTheme.CardTitleFont, new Point(Dpi.S(20), Dpi.S(12)), AppTheme.Text,
                 TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
         }
     }
@@ -156,15 +156,15 @@ namespace DataSend.UI {
             int left = 0;
             if (leadingRule) {
                 using (var pen = new Pen(AppTheme.Separator)) {
-                    g.DrawLine(pen, 0, 2, 0, Height - 3);
+                    g.DrawLine(pen, 0, Dpi.S(2), 0, Height - Dpi.S(3));
                 }
-                left = 16;
+                left = Dpi.S(16);
             }
 
             const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             int width = Math.Max(0, Width - left);
-            TextRenderer.DrawText(g, Services.L.T(caption), AppTheme.StatCaptionFont, new Rectangle(left, 0, width, 18), AppTheme.SubtleText, flags);
-            TextRenderer.DrawText(g, Services.L.T(value), AppTheme.StatValueFont, new Rectangle(left, 17, width, 28), AppTheme.Text, flags);
+            TextRenderer.DrawText(g, Services.L.T(caption), AppTheme.StatCaptionFont, new Rectangle(left, 0, width, Dpi.S(18)), AppTheme.SubtleText, flags);
+            TextRenderer.DrawText(g, Services.L.T(value), AppTheme.StatValueFont, new Rectangle(left, Dpi.S(17), width, Dpi.S(28)), AppTheme.Text, flags);
         }
     }
 
@@ -255,14 +255,14 @@ namespace DataSend.UI {
                 return;
             }
 
-            int radius = Math.Min(track.Height / 2, 2);
+            int radius = Math.Min(track.Height / 2, Dpi.S(2));
             using (var path = AppTheme.RoundedPath(track, radius))
             using (var brush = new SolidBrush(AppTheme.Track)) {
                 g.FillPath(brush, path);
             }
 
             if (marquee) {
-                int segment = Math.Max(track.Width / 5, 40);
+                int segment = Math.Max(track.Width / 5, Dpi.S(40));
                 int start = track.X - segment + (int)((track.Width + segment) * marqueePosition);
                 Rectangle moving = Rectangle.Intersect(track, new Rectangle(start, track.Y, segment, track.Height));
                 if (moving.Width > 0) {
@@ -332,9 +332,10 @@ namespace DataSend.UI {
             Graphics g = e.Graphics;
             g.Clear(AppTheme.EffectiveBack(this));
             Color color = AppTheme.ToneColor(tone);
-            const int iconSize = 18;
+            int iconSize = Dpi.S(18);
+            int gap = Dpi.S(8);
             Icons.Draw(g, icon, new RectangleF(0f, (Height - iconSize) / 2f, iconSize, iconSize), color);
-            TextRenderer.DrawText(g, Services.L.T(Text), Font, new Rectangle(iconSize + 8, 0, Math.Max(0, Width - iconSize - 8), Height), color,
+            TextRenderer.DrawText(g, Services.L.T(Text), Font, new Rectangle(iconSize + gap, 0, Math.Max(0, Width - iconSize - gap), Height), color,
                 TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
         }
     }

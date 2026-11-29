@@ -7,7 +7,9 @@ using DataSend.Services.Transfers;
 
 namespace DataSend.Services {
     /// <summary>Eine neuere Version, die auf GitHub bereitsteht.</summary>
-    public sealed record UpdateInfo(Version Version, string Url);
+    /// <param name="InstallerUrl">Adresse des Installers im Release; leer, wenn das Release keinen hat.</param>
+    /// <param name="InstallerSha256">Prüfsumme des Installers, wie GitHub sie nennt; leer, wenn es keine nennt.</param>
+    public sealed record UpdateInfo(Version Version, string Url, string InstallerUrl = "", string InstallerSha256 = "", long InstallerSize = 0);
 
     /// <summary>
     /// Fragt GitHub nach dem neuesten Release. Übertragen wird dabei nichts außer der Anfrage
@@ -43,7 +45,8 @@ namespace DataSend.Services {
                             }
                             string url = TokenResponse.Text(json.RootElement, "html_url");
                             // Geöffnet wird nur eine Adresse auf GitHub, was auch immer die Antwort behauptet.
-                            return new UpdateInfo(latest, url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) ? url : ReleasesPage);
+                            var info = new UpdateInfo(latest, url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) ? url : ReleasesPage);
+                            return WithInstaller(info, json.RootElement);
                         }
                     }
                 }
@@ -51,6 +54,32 @@ namespace DataSend.Services {
                 Logger.Info($"Keine Auskunft über Updates: {ex.Message}", "UpdateChecker");
                 return null;
             }
+        }
+
+        /// <summary>Unter dieser Adresse müssen die Dateien eines Releases liegen; alles andere wird nicht geladen.</summary>
+        internal static string DownloadPrefix { get; set; } = "https://github.com/DSchuppelius/datasend/releases/download/";
+
+        // Sucht im Release den Installer "DataSend-Setup-<Version>.exe".
+        private static UpdateInfo WithInstaller(UpdateInfo info, JsonElement release) {
+            if (!release.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array) {
+                return info;
+            }
+            foreach (JsonElement asset in assets.EnumerateArray()) {
+                string name = TokenResponse.Text(asset, "name");
+                string url = TokenResponse.Text(asset, "browser_download_url");
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^DataSend-Setup-[0-9.]+\.exe$")
+                    || !url.StartsWith(DownloadPrefix, StringComparison.OrdinalIgnoreCase)) {
+                    continue;
+                }
+                string digest = TokenResponse.Text(asset, "digest");
+                long size = asset.TryGetProperty("size", out JsonElement sizeElement) && sizeElement.TryGetInt64(out long value) ? value : 0;
+                return info with {
+                    InstallerUrl = url,
+                    InstallerSha256 = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest.Substring(7) : string.Empty,
+                    InstallerSize = size
+                };
+            }
+            return info;
         }
 
         /// <summary>Liest "v1.2.3" oder "1.2.3"; alles andere ist keine Version.</summary>

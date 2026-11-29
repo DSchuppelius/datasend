@@ -140,10 +140,18 @@ namespace DataSend.Services.Transfers {
 
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
                 using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true))
-                using (var content = new StreamContent(source)) {
+                using (var content = new StreamContent(Throttle(source))) {
                     content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
                     using (HttpResponseMessage response = await client.PutAsync(WebClientFactory.Combine(baseUri, path), content, cancellationToken).ConfigureAwait(false)) {
                         await WebClientFactory.ThrowUnlessSuccessAsync(response, $"WebDAV-Upload von {Path.GetFileName(localPath)}", cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            protected override async Task RemoveAsync(string path, CancellationToken cancellationToken) {
+                using (HttpResponseMessage response = await client.DeleteAsync(WebClientFactory.Combine(baseUri, path), cancellationToken).ConfigureAwait(false)) {
+                    if (response.StatusCode != HttpStatusCode.NotFound) {
+                        await WebClientFactory.ThrowUnlessSuccessAsync(response, "WebDAV-Löschen", cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -179,6 +187,7 @@ namespace DataSend.Services.Transfers {
             private readonly TransferTarget target;
             private readonly HttpClient client;
             private readonly Uri baseUri;
+            private Pacer? pacer;
 
             public Session(TransferTarget target, HttpClient client, Uri baseUri) {
                 this.target = target;
@@ -195,7 +204,10 @@ namespace DataSend.Services.Transfers {
                 string action = $"HTTP-Upload von {Path.GetFileName(localPath)}";
 
                 using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)) {
-                    var fileContent = new StreamContent(source);
+                    if (pacer == null && target.RateLimitKb > 0) {
+                        pacer = new Pacer(target.RateLimitKb * 1024L);
+                    }
+                    var fileContent = new StreamContent(pacer == null ? source : new ThrottledStream(source, pacer));
                     fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
                     if (target.HttpMethod == HttpUploadMethod.Put) {

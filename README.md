@@ -7,6 +7,8 @@ Ziele zugleich und verschlüsselt. Es läuft nach Zeitplan, bei der Anmeldung od
 überwachten Ordner neue Dateien auftauchen.
 Oberfläche und Aufbau folgen [DataClean](https://github.com/DSchuppelius/dataclean).
 
+*English: [README.en.md](README.en.md)*
+
 ![Übersicht](docs/uebersicht.png)
 
 ## Installation
@@ -20,11 +22,20 @@ Windows SmartScreen warnt beim ersten Start; über „Weitere Informationen“ l
 ausführen. Trägt ein Paket eine Signatur, stammt sie von einem selbst ausgestellten Zertifikat
 („Daniel Jörg Schuppelius“): Sie belegt, dass die Datei unverändert vom Herausgeber kommt, aber
 Windows kennt den Aussteller nicht, und die Warnung bleibt. Näheres steht in
-[packaging/README.md](packaging/README.md). Liegt auf
-GitHub eine neuere Version, zeigt DataSend das in der Fußzeile an (abschaltbar in den Einstellungen).
+[packaging/README.md](packaging/README.md).
+
+Liegt auf GitHub eine neuere Version, zeigt DataSend das in der Fußzeile an (abschaltbar in den
+Einstellungen; von Hand unter Einstellungen → Mehr … → Nach Updates suchen). Ein Klick darauf lädt
+bei der installierten Fassung den Installer, prüft ihn und startet ihn; DataSend schließt sich kurz
+und kommt mit der neuen Version wieder. Ausgeführt wird der Installer nur, wenn er zur Prüfsumme
+passt, die GitHub nennt, und – bei signierten Fassungen – dieselbe Signatur trägt wie das laufende
+Programm. Wer die einzelne Exe oder das ZIP benutzt, landet auf der Release-Seite und tauscht die
+Datei selbst.
 
 Die Oberfläche gibt es auf **Deutsch und Englisch**. DataSend richtet sich nach der Sprache von
-Windows; in den Einstellungen lässt sie sich fest wählen und wechselt dann beim nächsten Start.
+Windows; in den Einstellungen lässt sie sich fest wählen. Sie wechselt beim nächsten Start – DataSend
+bietet an, gleich neu zu starten. Auf Bildschirmen mit 150 % oder 200 % Skalierung zeichnet DataSend
+sich selbst in der passenden Größe und bleibt scharf.
 
 ## Benutzung
 
@@ -88,11 +99,28 @@ DataSend an. Für alle Ziele außer E-Mail gilt:
 - **Erst als `.part` hochladen**, dann umbenennen, damit am Ziel niemand eine halbe Datei abholt
   (Ordner, FTP, SFTP, WebDAV; die Cloud-Speicher zeigen eine Datei ohnehin erst, wenn sie
   vollständig da ist)
-- **Nach dem Hochladen prüfen:** DataSend vergleicht die Größe am Ziel mit der lokalen Datei. Eine
-  Abweichung gilt als fehlgeschlagener Versuch und wird wiederholt – wichtig vor allem zusammen
-  mit „nach dem Versand löschen“. Der HTTP-Upload verrät keine Größe und prüft nichts.
-- **Abgebrochene Uploads fortsetzen:** Bei FTP und SFTP hängt der nächste Versuch desselben Laufs
-  nur den Rest an, statt eine große Datei von vorn zu senden.
+- **Prüfen nach dem Hochladen:** In der Stufe „Größe prüfen“ (Vorgabe) vergleicht DataSend die
+  Größe am Ziel mit der lokalen Datei. Eine Abweichung gilt als fehlgeschlagener Versuch und wird
+  wiederholt – wichtig vor allem zusammen mit „nach dem Versand löschen“. Der HTTP-Upload verrät
+  keine Größe und prüft nichts.
+  „Größe und Prüfsumme prüfen“ vergleicht zusätzlich den Inhalt und kostet dafür einen zweiten
+  Lesedurchgang über die lokale Datei. Wie geprüft wird, hängt am Ziel:
+
+  | Ziel | Prüfsumme |
+  |---|---|
+  | Ordner, Freigabe | Die Kopie wird zurückgelesen (auf einer Freigabe also noch einmal über das Netz) |
+  | FTP | nur wenn der Server einen Prüfsummen-Befehl kennt (HASH, XMD5, XSHA1 …) |
+  | S3, Azure | Die Prüfsumme geht mit; der Speicher lehnt ab, was unterwegs verändert wurde |
+  | Dropbox, Google Drive | Vergleich mit der Prüfsumme, die der Dienst nennt |
+  | OneDrive | bei privaten Konten; OneDrive for Business und SharePoint nennen nur einen eigenen Wert, dort bleibt es bei der Größe |
+  | SFTP, WebDAV | keine – es bleibt bei der Größe |
+
+- **Abgebrochene Uploads fortsetzen:** Bricht ein Upload ab, knüpft der nächste Versuch an, statt
+  eine große Datei von vorn zu senden – bei FTP, SFTP, S3, Azure, Dropbox, OneDrive und Google
+  Drive. Das gilt für die Wiederholungen eines Laufs und, bei Dateien ab 1 MB, auch für den
+  nächsten Lauf (bis zu sechs Tage später), solange die lokale Datei unverändert ist. Dateien, die
+  DataSend für den Versand erst erzeugt (ZIP, PGP), entstehen bei jedem Lauf neu und werden nur
+  innerhalb des Laufs fortgesetzt. WebDAV, HTTP und Ordner beginnen immer von vorn.
 - **Als ZIP** übertragen (Reiter „E-Mail“, Abschnitt Anhänge)
 - **Danach eine E-Mail senden**, z. B. „{count} Dateien liegen bereit“
 - **Verbindung testen** prüft Erreichbarkeit und Anmeldung. Bei SFTP zeigt der Test den
@@ -192,6 +220,14 @@ In den Einstellungen steht unter „Anmeldung“, wie sich DataSend am Postausga
   einem erfolgreichen Lauf über `cmd.exe` läuft – etwa ein Export, der die Dateien erst erzeugt.
   Scheitert der Befehl vorher, wird nichts gesendet. Die Befehle erfahren den Auftrag über
   `%DATASEND_JOB%`, der Befehl nachher außerdem `%DATASEND_STATUS%` und `%DATASEND_FILE_COUNT%`.
+- **Bandbreite:** eine Obergrenze in KB/s für die Uploads des Auftrags, damit die Leitung für
+  anderes frei bleibt. Sie gilt für jedes Ziel des Auftrags außer der E-Mail.
+- **Am Ziel löschen nach … Tagen:** DataSend merkt sich, was der Auftrag hochgeladen hat, und löscht
+  diese Dateien nach Ablauf der Frist beim nächsten erfolgreichen Lauf wieder – nur die eigenen,
+  nie fremde Dateien im Zielordner. Geht eine Datei erneut an denselben Platz, zählt die Frist ab
+  dem neuen Upload. Bei Google Drive und OneDrive landen die Dateien im Papierkorb des Dienstes.
+  Die Frist gilt für Dateien, die hochgeladen werden, während sie eingetragen ist; E-Mail und
+  HTTP-Upload sind ausgenommen. Wird der Auftrag gelöscht, bleibt am Ziel liegen, was noch dort ist.
 
 #### Platzhalter
 
@@ -285,7 +321,7 @@ Die Umgebungsvariable `DATASEND_DATA_DIR` lenkt den ersten Ordner um.
 
 Für den Umzug auf einen anderen Rechner oder ein anderes Windows-Konto gibt es zwei Wege:
 
-- **Sicherung** (Einstellungen → Sicherung …) nimmt alles mit: Aufträge, Einstellungen, Passwörter,
+- **Sicherung** (Einstellungen → Mehr …) nimmt alles mit: Aufträge, Einstellungen, Passwörter,
   Anmeldungen und die Merklisten „schon gesendet“. Die Datei ist mit einem Kennwort verschlüsselt,
   das Sie beim Erstellen wählen; ohne es lässt sie sich nicht einspielen. Die Einstellung „ohne
   Anmeldung ausführen“ ist nach dem Einspielen aus und wird am neuen Konto neu gesetzt.
@@ -294,6 +330,12 @@ Für den Umzug auf einen anderen Rechner oder ein anderes Windows-Konto gibt es 
 
 Passwörter und Anmeldungen sind sonst an das Windows-Konto gebunden (DPAPI); die Dateien aus
 `%APPDATA%\DataSend` einfach zu kopieren reicht deshalb nicht.
+
+Die geplanten Aufgaben und der Autostart des Agenten merken sich den Pfad der Exe. Wird sie
+verschoben oder von der einzelnen Exe auf die installierte Fassung gewechselt, bemerkt DataSend das
+beim nächsten Start und stellt die Aufgaben um – ohne Rückfrage, wenn es die alte Exe nicht mehr
+gibt, sonst nach einer Frage. Von Hand geht es unter Einstellungen → Mehr … → Aufgaben neu
+eintragen.
 
 ## Entwicklung
 
@@ -339,11 +381,16 @@ eigenen Konto ausprobieren. Bei jedem Push laufen die Tests auf GitHub
 Die Texte der Oberfläche stehen im Code auf Deutsch. Die englischen liegen in `Lang/en.txt`, je
 Zeile `deutscher Text ==> englischer Text`; Einträge mit Platzhaltern (`{0}`) passen auf
 zusammengesetzte Meldungen. Ein Test baut die ganze Oberfläche in beiden Sprachen auf und schlägt
-fehl, wenn eine neue Beschriftung dort fehlt.
+fehl, wenn eine neue Beschriftung dort fehlt; ein zweiter liest alle Meldungen aus dem Quelltext und
+verlangt für jede einen Eintrag.
 
 Ein weiterer Übertragungsweg ist eine Klasse, die `IFileTransport` umsetzt
 (`Services/Transfers/`); für Ziele mit Ordnern genügen die vier Grundoperationen von
 `FolderSessionBase`.
 
-Die Oberfläche (`UI/`) stammt aus DataClean und rechnet in festen Pixeln; die Anwendung läuft
-deshalb wie DataClean ohne eigene DPI-Skalierung.
+Die Oberfläche (`UI/`) stammt aus DataClean und ist in Pixeln für 100 % entworfen. Auf Bildschirmen
+mit höherer Skalierung vergrößert jedes Fenster sich und seinen Inhalt beim Laden einmal im Ganzen
+(`UI/Dpi.cs`); die Zeichenroutinen der eigenen Steuerelemente nehmen ihre Maße durch `Dpi.S(…)`.
+Maßgeblich ist die Skalierung des Hauptbildschirms bei der Anmeldung – auf einem zweiten Bildschirm
+mit anderer Skalierung rechnet Windows das Fenster um. Ohne passenden Bildschirm lässt sich das mit
+`$env:DATASEND_UI_SCALE = "1.5"` ausprobieren.

@@ -35,6 +35,7 @@ namespace DataSend.Services {
         public static string HistoryFile => Path.Combine(DataDirectory, "history.json");
         public static string StateFile => Path.Combine(DataDirectory, "state.json");
         public static string TokensFile => Path.Combine(DataDirectory, "tokens.json");
+        public static string UploadsFile => Path.Combine(DataDirectory, "uploads.json");
     }
 
     /// <summary>

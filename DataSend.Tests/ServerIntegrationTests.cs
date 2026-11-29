@@ -152,6 +152,41 @@ namespace DataSend.Tests {
                 Path.Combine(serverRoot, "sftp", "fortsetzen"));
         }
 
+        // Prüfsumme (wo der Server eine nennt), Drosselung und Löschen – für beide Protokolle derselbe Ablauf.
+        private async Task ExtrasAsync(IFileTransport transport, TransferTarget target, string localFolder) {
+            string name = Guid.NewGuid().ToString("N").Substring(0, 8) + ".bin";
+            string local = Path.Combine(Files, name);
+            var data = new byte[200000];
+            new Random(3).NextBytes(data);
+            File.WriteAllBytes(local, data);
+
+            target.VerifyChecksum = true;
+            target.RateLimitKb = 400;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await using (ITransferSession session = await transport.OpenAsync(target, "/extras", CancellationToken.None)) {
+                await session.UploadAsync(local, name, CancellationToken.None);
+                watch.Stop();
+                CollectionAssert.AreEqual(data, File.ReadAllBytes(Path.Combine(localFolder, name)));
+                // 200 kB bei 400 KB/s: etwa eine halbe Sekunde.
+                Assert.IsTrue(watch.Elapsed.TotalSeconds > 0.25, $"nicht gebremst: {watch.Elapsed.TotalSeconds:0.00} s");
+
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync(name, CancellationToken.None);
+                Assert.IsFalse(File.Exists(Path.Combine(localFolder, name)));
+                await cleanup.DeleteAsync(name, CancellationToken.None);
+            }
+        }
+
+        [TestMethod]
+        public async Task Ftp_ChecksumThrottleAndDelete() {
+            await ExtrasAsync(new FtpTransport(), Target(TransferKind.Ftp, 2121), Path.Combine(serverRoot, "ftp", "extras"));
+        }
+
+        [TestMethod]
+        public async Task Sftp_ChecksumThrottleAndDelete() {
+            await ExtrasAsync(new SftpTransport(), Target(TransferKind.Sftp, 2222), Path.Combine(serverRoot, "sftp", "extras"));
+        }
+
         [TestMethod]
         public async Task Sftp_WrongPassword_IsAuthenticationError() {
             await Assert.ThrowsAsync<Renci.SshNet.Common.SshAuthenticationException>(

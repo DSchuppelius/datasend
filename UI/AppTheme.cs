@@ -62,13 +62,13 @@ namespace DataSend.UI {
 
         public static bool IsDark { get; private set; }
 
-        public static readonly Font CardTitleFont = new Font("Segoe UI Semibold", 10f, FontStyle.Regular);
-        public static readonly Font StatCaptionFont = new Font("Segoe UI", 9f, FontStyle.Regular);
-        public static readonly Font StatValueFont = new Font("Segoe UI Semibold", 14f, FontStyle.Regular);
-        public static readonly Font NavFont = new Font("Segoe UI", 10f, FontStyle.Regular);
-        public static readonly Font BrandFont = new Font("Segoe UI Semibold", 10f, FontStyle.Regular);
-        public static readonly Font CaptionFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
-        public static readonly Font MonoFont = new Font("Consolas", 9f, FontStyle.Regular);
+        public static readonly Font CardTitleFont = Dpi.Font("Segoe UI Semibold", 10f, FontStyle.Regular);
+        public static readonly Font StatCaptionFont = Dpi.Font("Segoe UI", 9f, FontStyle.Regular);
+        public static readonly Font StatValueFont = Dpi.Font("Segoe UI Semibold", 14f, FontStyle.Regular);
+        public static readonly Font NavFont = Dpi.Font("Segoe UI", 10f, FontStyle.Regular);
+        public static readonly Font BrandFont = Dpi.Font("Segoe UI Semibold", 10f, FontStyle.Regular);
+        public static readonly Font CaptionFont = Dpi.Font("Segoe UI", 9.5f, FontStyle.Regular);
+        public static readonly Font MonoFont = Dpi.Font("Consolas", 9f, FontStyle.Regular);
 
         /// <summary>Firmenzeichen für die Titelleiste aller Fenster; wird einmalig beim Start gesetzt.</summary>
         public static Image BrandImage { get; set; }

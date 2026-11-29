@@ -372,6 +372,7 @@ namespace DataSend.Tests {
             protected override Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => Task.FromResult(false);
             protected override Task EnsureDirectoryAsync(string directory, CancellationToken cancellationToken) => Task.CompletedTask;
             protected override Task MoveAsync(string from, string to, CancellationToken cancellationToken) => Task.CompletedTask;
+            protected override Task RemoveAsync(string path, CancellationToken cancellationToken) => Task.CompletedTask;
             protected override Task<long?> GetSizeAsync(string path, CancellationToken cancellationToken) => Task.FromResult<long?>(reportedSize);
             public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -391,6 +392,205 @@ namespace DataSend.Tests {
             // Abgeschaltet oder passend: kein Fehler.
             await new LossySession(new TransferTarget { VerifyUpload = false }, 60).UploadAsync(local, "a.pdf", CancellationToken.None);
             await new LossySession(new TransferTarget(), 100).UploadAsync(local, "a.pdf", CancellationToken.None);
+        }
+
+        private sealed class WrongChecksumSession : FolderSessionBase {
+            public WrongChecksumSession(TransferTarget target) : base(target) {
+            }
+
+            protected override Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => Task.FromResult(false);
+            protected override Task EnsureDirectoryAsync(string directory, CancellationToken cancellationToken) => Task.CompletedTask;
+            protected override Task MoveAsync(string from, string to, CancellationToken cancellationToken) => Task.CompletedTask;
+            protected override Task RemoveAsync(string path, CancellationToken cancellationToken) => Task.CompletedTask;
+            protected override Task PutAsync(string localPath, string path, CancellationToken cancellationToken) => Task.CompletedTask;
+            protected override Task<bool?> ChecksumMatchesAsync(string localPath, string path, CancellationToken cancellationToken) => Task.FromResult<bool?>(false);
+            public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+
+        [TestMethod]
+        public async Task Verify_ChecksumMismatchFailsOnlyWhenChecksumIsWanted() {
+            string local = CreateFile("a.pdf", 100);
+            await new WrongChecksumSession(new TransferTarget()).UploadAsync(local, "a.pdf", CancellationToken.None);
+            await new WrongChecksumSession(new TransferTarget { VerifyUpload = false, VerifyChecksum = true }).UploadAsync(local, "a.pdf", CancellationToken.None);
+
+            IOException ex = await Assert.ThrowsAsync<IOException>(
+                () => new WrongChecksumSession(new TransferTarget { VerifyChecksum = true }).UploadAsync(local, "a.pdf", CancellationToken.None));
+            StringAssert.Contains(ex.Message, "Prüfsumme");
+        }
+
+        [TestMethod]
+        public async Task Verify_FolderComparesContentWithChecksum() {
+            CreateText("a.txt", "Inhalt, der ankommen soll");
+            SendJob job = FolderJob();
+            job.Target.VerifyChecksum = true;
+            RunHistoryEntry result = await Run(job);
+            Assert.AreEqual(RunStatus.Success, result.Status, result.Message);
+            Assert.AreEqual("Inhalt, der ankommen soll", File.ReadAllText(Path.Combine(Target("ziel"), "a.txt")));
+        }
+
+        // --- Drosselung ---
+
+        [TestMethod]
+        public async Task Throttle_SlowsTheStreamDownToTheRate() {
+            var data = new byte[96 * 1024];
+            new Random(1).NextBytes(data);
+            var pacer = new Pacer(128 * 1024);
+            var copy = new MemoryStream();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using (var throttled = new ThrottledStream(new MemoryStream(data), pacer)) {
+                Assert.AreEqual(data.Length, throttled.Length);
+                await throttled.CopyToAsync(copy);
+            }
+            watch.Stop();
+            CollectionAssert.AreEqual(data, copy.ToArray());
+            // 96 KiB bei 128 KiB/s brauchen ein Dreiviertel einer Sekunde; ungebremst wären es Millisekunden.
+            Assert.IsTrue(watch.Elapsed.TotalSeconds > 0.5, $"zu schnell: {watch.Elapsed.TotalSeconds:0.00} s");
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 5, $"zu langsam: {watch.Elapsed.TotalSeconds:0.00} s");
+        }
+
+        private sealed class RecordingTransport : IFileTransport {
+            public readonly List<int> Limits = new List<int>();
+            private readonly IFileTransport inner = new FolderTransport();
+
+            public Task<ITransferSession> OpenAsync(TransferTarget target, string path, CancellationToken cancellationToken) {
+                Limits.Add(target.RateLimitKb);
+                return inner.OpenAsync(target, path, cancellationToken);
+            }
+        }
+
+        [TestMethod]
+        public async Task Throttle_JobLimitReachesTheTransportAndStaysOutOfTheSavedJob() {
+            CreateFile("a.pdf", 100);
+            SendJob job = FolderJob();
+            job.MaxKilobytesPerSecond = 500;
+            var recorder = new RecordingTransport();
+            var runner = new JobRunner(mail, settings, kind => recorder) { Clock = () => Now };
+
+            RunHistoryEntry result = await runner.RunAsync(job, new RunOptions(), null, CancellationToken.None);
+
+            Assert.AreEqual(RunStatus.Success, result.Status, result.Message);
+            CollectionAssert.AreEqual(new[] { 500 }, recorder.Limits);
+            Assert.AreEqual(0, job.Target.RateLimitKb, "Das Ziel im Auftrag bleibt unverändert.");
+            Assert.IsFalse(System.Text.Json.JsonSerializer.Serialize(job).Contains("RateLimitKb"));
+        }
+
+        // --- Löschen am Ziel nach einer Frist ---
+
+        private Task<RunHistoryEntry> RunAt(SendJob job, DateTime when) {
+            var runner = new JobRunner(mail, settings) { Clock = () => when, Delay = (delay, token) => Task.CompletedTask };
+            return runner.RunAsync(job, new RunOptions(), null, CancellationToken.None);
+        }
+
+        [TestMethod]
+        public async Task Retention_DeletesOnlyOwnUploadsAfterTheDeadline() {
+            string ziel = Target("ziel");
+            Directory.CreateDirectory(ziel);
+            File.WriteAllText(Path.Combine(ziel, "fremd.txt"), "liegt schon lange hier und gehört nicht DataSend");
+            File.SetLastWriteTimeUtc(Path.Combine(ziel, "fremd.txt"), new DateTime(2020, 1, 1));
+
+            SendJob job = FolderJob();
+            job.Selection = FileSelection.NotYetSent;
+            job.TargetRetentionDays = 7;
+
+            CreateFile("a.pdf", 100);
+            Assert.AreEqual(RunStatus.Success, (await RunAt(job, Now)).Status);
+
+            // Nach fünf Tagen ist noch nichts fällig.
+            CreateFile("b.pdf", 50);
+            RunHistoryEntry early = await RunAt(job, Now.AddDays(5));
+            Assert.AreEqual("1 Datei(en) per Ordner übertragen, 50 B.", early.Message);
+            Assert.IsTrue(File.Exists(Path.Combine(ziel, "a.pdf")));
+
+            // Nach acht Tagen ist a.pdf fällig, b.pdf (drei Tage alt) nicht.
+            CreateFile("c.pdf", 20);
+            RunHistoryEntry late = await RunAt(job, Now.AddDays(8));
+            Assert.AreEqual(RunStatus.Success, late.Status, late.Message);
+            Assert.AreEqual("1 Datei(en) per Ordner übertragen, 20 B. 1 alte Datei(en) am Ziel gelöscht.", late.Message);
+            Assert.IsFalse(File.Exists(Path.Combine(ziel, "a.pdf")));
+            Assert.IsTrue(File.Exists(Path.Combine(ziel, "b.pdf")));
+            Assert.IsTrue(File.Exists(Path.Combine(ziel, "c.pdf")));
+            Assert.IsTrue(File.Exists(Path.Combine(ziel, "fremd.txt")), "Fremde Dateien im Zielordner bleiben unberührt.");
+            CollectionAssert.AreEquivalent(new[] { "b.pdf", "c.pdf" }, JobStateStore.Get(job.Id).Uploaded.Select(u => u.Path).ToList());
+        }
+
+        [TestMethod]
+        public async Task Retention_FileUploadedAgainCountsFromTheNewUpload() {
+            string ziel = Target("ziel");
+            SendJob job = FolderJob();
+            job.TargetRetentionDays = 7;
+
+            CreateFile("a.pdf", 100);
+            await RunAt(job, Now);
+            // Dieselbe Datei geht am fünften Tag noch einmal an denselben Platz.
+            await RunAt(job, Now.AddDays(5));
+            Assert.AreEqual(1, JobStateStore.Get(job.Id).Uploaded.Count);
+
+            // Am achten Tag wäre der erste Upload fällig – die Datei ist aber erst drei Tage alt.
+            File.Delete(Path.Combine(Files, "a.pdf"));
+            CreateFile("b.pdf", 10);
+            await RunAt(job, Now.AddDays(8));
+            Assert.IsTrue(File.Exists(Path.Combine(ziel, "a.pdf")));
+
+            CreateFile("c.pdf", 10);
+            RunHistoryEntry result = await RunAt(job, Now.AddDays(13));
+            StringAssert.Contains(result.Message, "1 alte Datei(en) am Ziel gelöscht");
+            Assert.IsFalse(File.Exists(Path.Combine(ziel, "a.pdf")));
+        }
+
+        [TestMethod]
+        public async Task Retention_DatedTargetFolderIsCleanedInItsOldPlace_AndClearingSentListKeepsTheRecord() {
+            SendJob job = FolderJob();
+            job.Target.Path = Path.Combine(Root, "ziel", "{date:yyyy-MM-dd}");
+            job.Selection = FileSelection.NotYetSent;
+            job.TargetRetentionDays = 2;
+
+            CreateFile("a.pdf", 100);
+            await RunAt(job, Now);
+            string first = Path.Combine(Root, "ziel", Now.ToString("yyyy-MM-dd"), "a.pdf");
+            Assert.IsTrue(File.Exists(first));
+
+            // "Merkliste leeren" darf nicht vergessen lassen, was am Ziel noch zu löschen ist.
+            JobStateStore.ForgetSent(job.Id);
+            Assert.AreEqual(0, JobStateStore.Get(job.Id).SentFiles.Count);
+            Assert.AreEqual(1, JobStateStore.Get(job.Id).Uploaded.Count);
+
+            File.Delete(Path.Combine(Files, "a.pdf"));
+            CreateFile("b.pdf", 10);
+            RunHistoryEntry result = await RunAt(job, Now.AddDays(3));
+            Assert.AreEqual(RunStatus.Success, result.Status, result.Message);
+            Assert.IsFalse(File.Exists(first));
+            Assert.IsTrue(File.Exists(Path.Combine(Root, "ziel", Now.AddDays(3).ToString("yyyy-MM-dd"), "b.pdf")));
+        }
+
+        [TestMethod]
+        public async Task Retention_OffMeansNothingIsRecorded() {
+            CreateFile("a.pdf", 100);
+            SendJob job = FolderJob();
+            await RunAt(job, Now);
+            Assert.AreEqual(0, JobStateStore.Get(job.Id).Uploaded.Count);
+        }
+
+        // --- Fortsetzen über den Lauf hinaus ---
+
+        [TestMethod]
+        public void UploadMarks_LargeFilesAreRememberedOnDiskWithEncryptedToken() {
+            UploadMarks.Set("ziel|gross.bin", "1|2", "https://upload.example/geheim", persist: true);
+            UploadMarks.Set("ziel|klein.bin", "1|2", "x", persist: false);
+            string stored = File.ReadAllText(AppPaths.UploadsFile);
+            Assert.IsFalse(stored.Contains("geheim"), "Die Upload-Adresse steht nicht im Klartext in der Datei.");
+            Assert.IsFalse(stored.Contains("gross.bin"), "Der Schlüssel steht nur als Hash in der Datei.");
+
+            // Ein neuer Prozess kennt nur, was auf der Platte steht.
+            UploadMarks.Reset();
+            UploadMark? mark = UploadMarks.Get("ziel|gross.bin");
+            Assert.IsNotNull(mark);
+            Assert.AreEqual("1|2", mark.State);
+            Assert.AreEqual("https://upload.example/geheim", UploadMarks.Token(mark));
+            Assert.IsNull(UploadMarks.Get("ziel|klein.bin"));
+
+            UploadMarks.Remove("ziel|gross.bin", persisted: true);
+            UploadMarks.Reset();
+            Assert.IsNull(UploadMarks.Get("ziel|gross.bin"));
         }
 
         [TestMethod]
@@ -451,7 +651,28 @@ namespace DataSend.Tests {
                     : new LocalHttpServer.Reply { Status = 404, ContentLength = 0 };
             }
 
+            if (call.Method == "DELETE") {
+                return LocalHttpServer.Reply.Error(blobs.Remove(blob) ? 202 : 404);
+            }
+            if (call.Method == "GET") {
+                Assert.AreEqual("blocklist", query["comp"]);
+                Assert.AreEqual("uncommitted", query["blocklisttype"]);
+                var list = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><BlockList><CommittedBlocks /><UncommittedBlocks>");
+                foreach (KeyValuePair<string, byte[]> block in blocks) {
+                    list.Append($"<Block><Name>{block.Key}</Name><Size>{block.Value.Length}</Size></Block>");
+                }
+                return LocalHttpServer.Reply.Ok(list.Append("</UncommittedBlocks></BlockList>").ToString());
+            }
+
             Assert.AreEqual("PUT", call.Method);
+            if (call.Headers["Content-MD5"] != null) {
+                md5Headers++;
+                if (call.Headers["Content-MD5"] != Convert.ToBase64String(System.Security.Cryptography.MD5.HashData(call.Body)) || rejectMd5) {
+                    var mismatch = LocalHttpServer.Reply.Error(400);
+                    mismatch.Headers["x-ms-error-code"] = "Md5Mismatch";
+                    return mismatch;
+                }
+            }
             switch (query["comp"]) {
                 case "block":
                     blocks[query["blockid"]!] = call.Body;
@@ -474,6 +695,68 @@ namespace DataSend.Tests {
                     blobs[blob] = call.Body;
                     return LocalHttpServer.Reply.Error(201);
             }
+        }
+
+        private int md5Headers;
+        private bool rejectMd5;
+
+        [TestMethod]
+        public async Task Upload_ResumesWithTheBlocksOfAnEarlierAttempt() {
+            int size = (int)AzureBlobTransport.SingleRequestLimit + AzureBlobTransport.BlockSize + 5;
+            string local = CreateLargeFile("gross.bin", size);
+            byte[] data = File.ReadAllBytes(local);
+            // Ein früherer Versuch hat drei Blöcke abgeliefert; ein vierter passt nicht mehr in der Größe.
+            for (int i = 0; i < 3; i++) {
+                blocks[Convert.ToBase64String(Encoding.ASCII.GetBytes(i.ToString("D6")))] = data.AsSpan(i * AzureBlobTransport.BlockSize, AzureBlobTransport.BlockSize).ToArray();
+            }
+            blocks[Convert.ToBase64String(Encoding.ASCII.GetBytes("000003"))] = new byte[100];
+            FolderSessionBase.RememberStartedUpload($"azure|{server.Url}/container|", "gross.bin", local);
+
+            await using (ITransferSession session = await new AzureBlobTransport().OpenAsync(AzureTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(Hash(data), Hash(blobs["gross.bin"]));
+            Assert.AreEqual(7, server.Calls.Count(c => c.Method == "PUT" && c.Query.Contains("comp=block&", StringComparison.Ordinal)), "Drei von zehn Blöcken waren schon da.");
+        }
+
+        [TestMethod]
+        public async Task Checksum_SendsMd5SoThatAzureRejectsChangedContent() {
+            string small = CreateLargeFile("klein.bin", 5000);
+            string large = CreateLargeFile("gross.bin", (int)AzureBlobTransport.SingleRequestLimit + 5);
+            TransferTarget target = AzureTarget();
+            target.VerifyChecksum = true;
+
+            await using (ITransferSession session = await new AzureBlobTransport().OpenAsync(target, string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(small, "klein.bin", CancellationToken.None);
+                await session.UploadAsync(large, "gross.bin", CancellationToken.None);
+                // Eine Anfrage für die kleine Datei, je Block eine für die große.
+                Assert.AreEqual(1 + 9, md5Headers);
+
+                rejectMd5 = true;
+                HttpRequestException ex = await Assert.ThrowsAsync<HttpRequestException>(() => session.UploadAsync(small, "kaputt.bin", CancellationToken.None));
+                StringAssert.Contains(ex.Message, "400");
+            }
+
+            // Ohne die Option geht keine Prüfsumme mit.
+            md5Headers = 0;
+            rejectMd5 = false;
+            await using (ITransferSession session = await new AzureBlobTransport().OpenAsync(AzureTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(small, "ohne.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(0, md5Headers);
+        }
+
+        [TestMethod]
+        public async Task Delete_RemovesBlobAndIgnoresMissingOne() {
+            blobs["ablage/alt.pdf"] = new byte[3];
+            await using (ITransferSession session = await new AzureBlobTransport().OpenAsync(AzureTarget(), "ablage", CancellationToken.None)) {
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync("alt.pdf", CancellationToken.None);
+                await cleanup.DeleteAsync("gibtesnicht.pdf", CancellationToken.None);
+            }
+            Assert.AreEqual(0, blobs.Count);
         }
 
         private TransferTarget AzureTarget(string sas = "?sv=2021&sig=abc") {

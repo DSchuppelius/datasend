@@ -49,6 +49,12 @@ namespace DataSend.Pages {
         /// <summary>Die Einstellungen wurden gespeichert.</summary>
         public event EventHandler? Saved;
 
+        /// <summary>Der Benutzer will DataSend neu starten, damit die gewählte Sprache gilt.</summary>
+        public event EventHandler? RestartRequested;
+
+        /// <summary>Der Benutzer will jetzt nach einer neueren Version sehen.</summary>
+        public event EventHandler? UpdateCheckRequested;
+
         public SettingsPage() {
             Size = new Size(802, 633);
             Dock = DockStyle.Fill;
@@ -144,10 +150,14 @@ namespace DataSend.Pages {
             testConnectionButton = Ui.Button(actions, "Verbindung testen", 150);
             testMailButton = Ui.Button(actions, "Testmail senden", 140, ButtonKind.Secondary, IconKind.Send);
             var dataButton = Ui.Button(actions, "Datenordner", 124, ButtonKind.Secondary, IconKind.Folder);
-            var backupButton = Ui.Button(actions, "Sicherung …", 116);
+            var backupButton = Ui.Button(actions, "Mehr …", 116);
             var backupMenu = new ContextMenuStrip();
             backupMenu.Items.Add(L.T("Sicherung erstellen …"), null, (s, e) => CreateBackup());
             backupMenu.Items.Add(L.T("Sicherung einspielen …"), null, (s, e) => RestoreBackup());
+            backupMenu.Items.Add(new ToolStripSeparator());
+            // Für den Fall, dass Aufgaben in der Aufgabenplanung fehlen oder noch auf einen alten Ort der Exe zeigen.
+            backupMenu.Items.Add(L.T("Aufgaben neu eintragen"), null, (s, e) => ReapplyTasks());
+            backupMenu.Items.Add(L.T("Nach Updates suchen"), null, (s, e) => UpdateCheckRequested?.Invoke(this, EventArgs.Empty));
             backupButton.Click += (s, e) => backupMenu.Show(backupButton, new Point(0, -backupMenu.Height));
             saveButton.Click += (s, e) => Save();
             testConnectionButton.Click += (s, e) => TestConnection();
@@ -513,14 +523,38 @@ namespace DataSend.Pages {
             statusLabel.Text = settings.Language == loadedLanguage
                 ? $"Gespeichert um {DateTime.Now:HH:mm:ss}."
                 : $"Gespeichert um {DateTime.Now:HH:mm:ss}. Die Sprache wechselt beim nächsten Start.";
+            bool languageChanged = settings.Language != loadedLanguage;
             loadedLanguage = settings.Language;
             Saved?.Invoke(this, EventArgs.Empty);
+            if (languageChanged && AppDialog.Show(FindForm(), "Die Sprache wechselt beim nächsten Start. DataSend jetzt neu starten?", "Einstellungen",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) {
+                RestartRequested?.Invoke(this, EventArgs.Empty);
+            }
 
             if (settings.RunWithoutLogon != loadedWithoutLogon) {
                 loadedWithoutLogon = settings.RunWithoutLogon;
                 ApplyRunWithoutLogon(settings.RunWithoutLogon);
             }
             return true;
+        }
+
+        private async void ReapplyTasks() {
+            if (busy) {
+                return;
+            }
+            JobsPage.EnsureWindowsPassword(FindForm());
+            statusLabel.Text = "Aufgaben werden neu eingetragen …";
+            List<string> problems = await Task.Run(JobActivation.ReapplyAll);
+            if (IsDisposed) {
+                return;
+            }
+            if (problems.Count > 0) {
+                statusLabel.Text = "Nicht alle Aufgaben ließen sich eintragen.";
+                AppDialog.Show(FindForm(), "Beim Eintragen der Aufgaben gab es Probleme:\r\n\r\n" + string.Join("\r\n", problems), "Einstellungen",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            } else {
+                statusLabel.Text = "Alle Aufgaben sind neu eingetragen und starten dieses Programm.";
+            }
         }
 
         // Trägt alle Aufgaben neu ein: mit hinterlegtem Kennwort oder wieder für die Sitzung des Benutzers.
@@ -572,9 +606,9 @@ namespace DataSend.Pages {
                 FromAddress = settings.FromAddress,
                 FromName = settings.FromName,
                 To = new List<string> { settings.FromAddress },
-                Subject = "DataSend – Testmail",
-                Body = $"Diese Testmail wurde am {DateTime.Now:dd.MM.yyyy} um {DateTime.Now:HH:mm} von {Environment.MachineName} gesendet.\r\n\r\n" +
-                       "Der Postausgangsserver ist richtig eingerichtet."
+                Subject = L.T("DataSend – Testmail"),
+                Body = L.T($"Diese Testmail wurde am {DateTime.Now:dd.MM.yyyy} um {DateTime.Now:HH:mm} von {Environment.MachineName} gesendet.\r\n\r\n" +
+                           "Der Postausgangsserver ist richtig eingerichtet.")
             };
             await RunTestAsync("Testmail wird gesendet …",
                 token => new SmtpMailTransport().SendAsync(mail, settings, token),

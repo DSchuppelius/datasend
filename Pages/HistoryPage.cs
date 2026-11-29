@@ -179,20 +179,22 @@ namespace DataSend.Pages {
 
         /// <summary>Verlauf als CSV mit Semikolon, wie Excel es auf deutschem Windows erwartet.</summary>
         internal static string BuildCsv(IEnumerable<RunHistoryEntry> entries) {
-            var csv = new StringBuilder("Start;Ende;Auftrag;Status;Meldung;Ziel;E-Mails;Dateien;Bytes;Automatisch;Dateiliste;Hinweise\r\n");
+            // Kopfzeile und Texte in der Sprache der Oberfläche; Zahlen und Zeiten bleiben, wie sie sind.
+            string[] columns = { "Start", "Ende", "Auftrag", "Status", "Meldung", "Ziel", "E-Mails", "Dateien", "Bytes", "Automatisch", "Dateiliste", "Hinweise" };
+            var csv = new StringBuilder(string.Join(";", columns.Select(L.T))).Append("\r\n");
             foreach (RunHistoryEntry entry in entries) {
                 csv.Append(entry.StartTime.ToString("yyyy-MM-dd HH:mm:ss")).Append(';')
                     .Append(entry.EndTime.ToString("yyyy-MM-dd HH:mm:ss")).Append(';')
                     .Append(Quote(entry.JobName)).Append(';')
-                    .Append(Quote(StatusMap.Text(entry.Status))).Append(';')
-                    .Append(Quote(entry.Message)).Append(';')
+                    .Append(Quote(L.T(StatusMap.Text(entry.Status)))).Append(';')
+                    .Append(Quote(L.T(entry.Message))).Append(';')
                     .Append(Quote(entry.Recipients)).Append(';')
                     .Append(entry.MailCount).Append(';')
                     .Append(entry.Files.Count).Append(';')
                     .Append(entry.TotalBytes).Append(';')
-                    .Append(entry.Unattended ? "ja" : "nein").Append(';')
+                    .Append(L.T(entry.Unattended ? "ja" : "nein")).Append(';')
                     .Append(Quote(string.Join(" | ", entry.Files))).Append(';')
-                    .Append(Quote(string.Join(" | ", entry.Warnings))).Append("\r\n");
+                    .Append(Quote(string.Join(" | ", entry.Warnings.Select(L.T)))).Append("\r\n");
             }
             return csv.ToString();
         }

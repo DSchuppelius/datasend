@@ -17,6 +17,7 @@ namespace DataSend.Tests {
             Directory.CreateDirectory(Files);
             AppPaths.OverrideDataDirectory(Path.Combine(Root, "data"));
             AppSettingsStore.Reset();
+            DataSend.Services.Transfers.UploadMarks.Reset();
             Logger.MinimumLevel = LogLevel.None;
         }
 

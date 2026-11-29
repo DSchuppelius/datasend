@@ -88,6 +88,30 @@ namespace DataSend.Services {
 
         /// <summary>SHA-256 der gesendeten Inhalte, älteste zuerst; nur bei Aufträgen mit Inhaltserkennung gefüllt.</summary>
         public List<string> SentHashes { get; set; } = new List<string>();
+
+        /// <summary>
+        /// Was der Auftrag hochgeladen hat und nach Ablauf der Frist am Ziel wieder löschen soll; nur
+        /// gefüllt, wenn im Auftrag eine Frist steht.
+        /// </summary>
+        public List<UploadedFile> Uploaded { get; set; } = new List<UploadedFile>();
+    }
+
+    /// <summary>Eine Datei, die ein Auftrag an ein Ziel geliefert hat.</summary>
+    public class UploadedFile {
+        /// <summary>Kennzeichnet das Ziel ohne Geheimnisse: Art, Server, Benutzer, Bucket.</summary>
+        public string Target { get; set; } = string.Empty;
+
+        /// <summary>Zielordner bzw. Adresse mit aufgelösten Platzhaltern, wie beim Hochladen.</summary>
+        public string Root { get; set; } = string.Empty;
+
+        /// <summary>Platz der Datei unterhalb von <see cref="Root"/>.</summary>
+        public string Path { get; set; } = string.Empty;
+
+        public DateTime TimeUtc { get; set; }
+
+        public bool SamePlace(UploadedFile other) {
+            return Target == other.Target && Root == other.Root && string.Equals(Path, other.Path, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>
@@ -145,7 +169,47 @@ namespace DataSend.Services {
             }
         }
 
-        /// <summary>Vergisst alles über den Auftrag; der nächste Lauf sendet wieder alle Dateien.</summary>
+        /// <summary>Mehr hochgeladene Dateien merkt sich ein Auftrag nicht zum späteren Löschen.</summary>
+        public const int MaxUploaded = 20000;
+
+        /// <summary>
+        /// Vermerkt hochgeladene Dateien für das spätere Löschen am Ziel. Eine Datei, die erneut an
+        /// denselben Platz ging, zählt ab dem neuen Upload.
+        /// </summary>
+        public static void RecordUploads(string jobId, IReadOnlyCollection<UploadedFile> uploaded) {
+            if (uploaded.Count == 0) {
+                return;
+            }
+            Change(jobId, state => {
+                state.Uploaded.RemoveAll(old => uploaded.Any(u => u.SamePlace(old)));
+                state.Uploaded.AddRange(uploaded);
+                if (state.Uploaded.Count > MaxUploaded) {
+                    state.Uploaded.RemoveRange(0, state.Uploaded.Count - MaxUploaded);
+                }
+            });
+        }
+
+        /// <summary>Streicht Vermerke, deren Dateien am Ziel gelöscht sind – aber nur, wenn sie seither nicht neu hochgeladen wurden.</summary>
+        public static void ForgetUploads(string jobId, IReadOnlyCollection<UploadedFile> gone) {
+            if (gone.Count == 0) {
+                return;
+            }
+            Change(jobId, state => state.Uploaded.RemoveAll(old => gone.Any(g => g.SamePlace(old) && g.TimeUtc == old.TimeUtc)));
+        }
+
+        /// <summary>
+        /// Leert die Merkliste "schon gesendet"; der nächste Lauf sendet wieder alle Dateien. Was am
+        /// Ziel noch zu löschen ist, bleibt vermerkt.
+        /// </summary>
+        public static void ForgetSent(string jobId) {
+            Change(jobId, state => {
+                state.LastSuccessUtc = null;
+                state.SentFiles.Clear();
+                state.SentHashes.Clear();
+            });
+        }
+
+        /// <summary>Vergisst alles über den Auftrag, wenn er gelöscht wird.</summary>
         public static void Remove(string jobId) {
             try {
                 JsonStore.Update<Dictionary<string, JobState>>(AppPaths.StateFile, all => {

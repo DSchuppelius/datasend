@@ -174,27 +174,45 @@ namespace DataSend.Tests {
 
             string arg = call.Headers["Dropbox-API-Arg"] ?? "{}";
             Assert.IsTrue(arg.All(c => c < 0x7F), "Dropbox-API-Arg darf nur ASCII enthalten.");
-            using (JsonDocument json = JsonDocument.Parse(call.Path == "2/files/get_metadata" ? call.Text : arg)) {
+            using (JsonDocument json = JsonDocument.Parse(call.Path == "2/files/get_metadata" || call.Path == "2/files/delete_v2" ? call.Text : arg)) {
                 JsonElement root = json.RootElement;
                 switch (call.Path) {
                     case "2/users/get_current_account":
                         return LocalHttpServer.Reply.Ok("{\"email\":\"name@example.org\"}");
                     case "2/files/get_metadata":
-                        return files.ContainsKey(root.GetProperty("path").GetString()!)
-                            ? LocalHttpServer.Reply.Ok("{\".tag\":\"file\"}")
+                        return files.TryGetValue(root.GetProperty("path").GetString()!, out byte[]? known)
+                            ? LocalHttpServer.Reply.Ok(JsonSerializer.Serialize(new Dictionary<string, object> {
+                                [".tag"] = "file", ["size"] = known.Length, ["content_hash"] = ContentHash(known)
+                            }))
                             : LocalHttpServer.Reply.Error(409, "{\"error_summary\":\"path/not_found/..\",\"error\":{\".tag\":\"path\",\"path\":{\".tag\":\"not_found\"}}}");
-                    case "2/files/upload":
+                    case "2/files/delete_v2":
+                        return files.Remove(root.GetProperty("path").GetString()!)
+                            ? LocalHttpServer.Reply.Ok()
+                            : LocalHttpServer.Reply.Error(409, "{\"error_summary\":\"path_lookup/not_found/..\"}");
+                    case "2/files/upload": {
                         Assert.AreEqual("overwrite", root.GetProperty("mode").GetString());
                         Assert.AreEqual("application/octet-stream", call.Headers["Content-Type"]);
-                        files[root.GetProperty("path").GetString()!] = call.Body;
+                        byte[] stored = call.Body;
+                        if (corruptUploads && stored.Length > 0) {
+                            stored = (byte[])stored.Clone();
+                            stored[0] ^= 0xFF;
+                        }
+                        files[root.GetProperty("path").GetString()!] = stored;
                         return LocalHttpServer.Reply.Ok();
+                    }
                     case "2/files/upload_session/start":
                         sessions["S1"] = new MemoryStream();
                         return LocalHttpServer.Reply.Ok("{\"session_id\":\"S1\"}");
                     case "2/files/upload_session/append_v2": {
                         JsonElement cursor = root.GetProperty("cursor");
-                        MemoryStream session = sessions[cursor.GetProperty("session_id").GetString()!];
-                        Assert.AreEqual(session.Length, cursor.GetProperty("offset").GetInt64(), "Offset der Upload-Sitzung");
+                        if (!sessions.TryGetValue(cursor.GetProperty("session_id").GetString()!, out MemoryStream? session)) {
+                            return LocalHttpServer.Reply.Error(409, "{\"error_summary\":\"not_found/..\",\"error\":{\".tag\":\"not_found\"}}");
+                        }
+                        if (session.Length != cursor.GetProperty("offset").GetInt64()) {
+                            // Wie Dropbox: ablehnen und den richtigen Stand nennen.
+                            return LocalHttpServer.Reply.Error(409,
+                                "{\"error_summary\":\"incorrect_offset/..\",\"error\":{\".tag\":\"incorrect_offset\",\"correct_offset\":" + session.Length + "}}");
+                        }
                         if (!root.GetProperty("close").GetBoolean()) {
                             Assert.AreEqual(0, call.Body.Length % (4 * 1024 * 1024), "Teile müssen Vielfache von 4 MiB sein.");
                         }
@@ -211,6 +229,81 @@ namespace DataSend.Tests {
                 }
             }
             return LocalHttpServer.Reply.Error(404);
+        }
+
+        private bool corruptUploads;
+
+        // Der Prüfwert, wie Dropbox ihn bildet: SHA-256 über die SHA-256 der 4-MiB-Blöcke.
+        private static string ContentHash(byte[] data) {
+            using (var all = new MemoryStream()) {
+                for (int offset = 0; offset < data.Length; offset += 4 * 1024 * 1024) {
+                    all.Write(SHA256.HashData(data.AsSpan(offset, Math.Min(4 * 1024 * 1024, data.Length - offset))));
+                }
+                return Convert.ToHexString(SHA256.HashData(all.ToArray())).ToLowerInvariant();
+            }
+        }
+
+        [TestMethod]
+        public async Task Upload_ResumesTheSessionOfAnEarlierAttempt() {
+            int size = (int)DropboxTransport.SingleRequestLimit + 1024 * 1024 + 7;
+            string local = CreateLargeFile("gross.bin", size);
+            // Ein früherer Versuch hat das erste Stück schon abgeliefert.
+            var begun = new MemoryStream();
+            begun.Write(File.ReadAllBytes(local), 0, DropboxTransport.ChunkSize);
+            sessions["ALT"] = begun;
+            TransferTarget target = SignedInTarget();
+            FolderSessionBase.RememberStartedUpload("dropbox|dropbox-test|", "gross.bin", local, "ALT");
+
+            await using (ITransferSession session = await new DropboxTransport().OpenAsync(target, "/", CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(files["/gross.bin"]));
+            Assert.AreEqual(0, server.Calls.Count(c => c.Path.EndsWith("upload_session/start", StringComparison.Ordinal)), "Es darf keine neue Sitzung beginnen.");
+            // Eine Nachfrage nach dem Stand, dann nur die zwei fehlenden Stücke.
+            var appends = server.Calls.Where(c => c.Path.EndsWith("append_v2", StringComparison.Ordinal)).ToList();
+            Assert.AreEqual(3, appends.Count);
+            Assert.AreEqual(size - DropboxTransport.ChunkSize, appends.Sum(c => c.Body.Length));
+        }
+
+        [TestMethod]
+        public async Task Upload_LostSessionStartsOver() {
+            int size = (int)DropboxTransport.SingleRequestLimit + 5;
+            string local = CreateLargeFile("gross.bin", size);
+            FolderSessionBase.RememberStartedUpload("dropbox|dropbox-test|", "gross.bin", local, "WEG");
+
+            await using (ITransferSession session = await new DropboxTransport().OpenAsync(SignedInTarget(), "/", CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(files["/gross.bin"]));
+            Assert.AreEqual(1, server.Calls.Count(c => c.Path.EndsWith("upload_session/start", StringComparison.Ordinal)));
+        }
+
+        [TestMethod]
+        public async Task Checksum_DetectsContentChangedOnTheWay() {
+            string local = CreateLargeFile("a.bin", 5000);
+            TransferTarget target = SignedInTarget();
+            target.VerifyChecksum = true;
+
+            await using (ITransferSession session = await new DropboxTransport().OpenAsync(target, "/", CancellationToken.None)) {
+                await session.UploadAsync(local, "gut.bin", CancellationToken.None);
+                corruptUploads = true;
+                IOException ex = await Assert.ThrowsAsync<IOException>(() => session.UploadAsync(local, "kaputt.bin", CancellationToken.None));
+                StringAssert.Contains(ex.Message, "Prüfsumme");
+            }
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+        }
+
+        [TestMethod]
+        public async Task Delete_RemovesFileAndIgnoresMissingOne() {
+            files["/Ablage/alt.pdf"] = new byte[3];
+            await using (ITransferSession session = await new DropboxTransport().OpenAsync(SignedInTarget(), "Ablage", CancellationToken.None)) {
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync("alt.pdf", CancellationToken.None);
+                await cleanup.DeleteAsync("gibtesnicht.pdf", CancellationToken.None);
+            }
+            Assert.AreEqual(0, files.Count);
         }
 
         private TransferTarget SignedInTarget() {
@@ -377,6 +470,12 @@ namespace DataSend.Tests {
 
             if (call.Path.StartsWith("upload/", StringComparison.Ordinal)) {
                 Assert.IsNull(call.Headers["Authorization"], "An die Upload-Adresse geht kein Authorization-Kopf.");
+                if (call.Path != "upload/1") {
+                    return LocalHttpServer.Reply.Error(404, "{\"error\":{\"code\":\"itemNotFound\"}}");
+                }
+                if (call.Method == "GET") {
+                    return LocalHttpServer.Reply.Ok("{\"expirationDateTime\":\"2030-01-01T00:00:00Z\",\"nextExpectedRanges\":[\"" + upload.Length + "-\"]}");
+                }
                 string range = call.Headers["Content-Range"]!;
                 string[] parts = range.Substring(6).Split('-', '/');
                 long start = long.Parse(parts[0]), end = long.Parse(parts[1]), total = long.Parse(parts[2]);
@@ -404,9 +503,16 @@ namespace DataSend.Tests {
             (string path, string action) = Split(call.Path, drive);
             switch (call.Method + " " + action) {
                 case "GET ":
-                    return path.Length == 0 || folders.Contains(path) || files.ContainsKey(path)
+                    if (files.TryGetValue(path, out byte[]? content)) {
+                        return LocalHttpServer.Reply.Ok(JsonSerializer.Serialize(new {
+                            id = "1", size = content.Length, file = new { hashes = new { sha256Hash = reportedHash ?? Hash(content) } }
+                        }));
+                    }
+                    return path.Length == 0 || folders.Contains(path)
                         ? LocalHttpServer.Reply.Ok("{\"id\":\"1\"}")
                         : LocalHttpServer.Reply.Error(404, "{\"error\":{\"code\":\"itemNotFound\"}}");
+                case "DELETE ":
+                    return files.Remove(path) ? LocalHttpServer.Reply.Error(204, string.Empty) : LocalHttpServer.Reply.Error(404, "{\"error\":{\"code\":\"itemNotFound\"}}");
                 case "POST children": {
                     using (JsonDocument json = JsonDocument.Parse(call.Text)) {
                         Assert.IsTrue(json.RootElement.TryGetProperty("folder", out _));
@@ -428,6 +534,65 @@ namespace DataSend.Tests {
                     return LocalHttpServer.Reply.Ok($"{{\"uploadUrl\":\"{server.Url}/upload/1\"}}");
             }
             return LocalHttpServer.Reply.Error(400, "{\"error\":{\"code\":\"unexpected\"}}");
+        }
+
+        private string? reportedHash;
+
+        [TestMethod]
+        public async Task Upload_ResumesTheSessionOfAnEarlierAttempt() {
+            int size = OneDriveTransport.FragmentSize + 1024 * 1024 + 3;
+            string local = CreateLargeFile("gross.bin", size);
+            // Ein früherer Versuch hat das erste Stück schon abgeliefert.
+            upload.Write(File.ReadAllBytes(local), 0, OneDriveTransport.FragmentSize);
+            uploadPath = "gross.bin";
+            FolderSessionBase.RememberStartedUpload($"onedrive|onedrive-test|{server.Url}/graph/me/drive|", "gross.bin", local, server.Url + "/upload/1");
+
+            await using (ITransferSession session = await new OneDriveTransport().OpenAsync(SignedInTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(files["gross.bin"]));
+            Assert.IsFalse(server.Calls.Any(c => c.Path.EndsWith("createUploadSession", StringComparison.Ordinal)), "Es darf keine neue Sitzung beginnen.");
+            Assert.AreEqual(1, server.Calls.Count(c => c.Path == "upload/1" && c.Method == "PUT"), "Nur das fehlende Stück geht noch hoch.");
+        }
+
+        [TestMethod]
+        public async Task Upload_ExpiredSessionStartsOver() {
+            int size = OneDriveTransport.FragmentSize + 3;
+            string local = CreateLargeFile("gross.bin", size);
+            FolderSessionBase.RememberStartedUpload($"onedrive|onedrive-test|{server.Url}/graph/me/drive|", "gross.bin", local, server.Url + "/upload/abgelaufen");
+
+            await using (ITransferSession session = await new OneDriveTransport().OpenAsync(SignedInTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(files["gross.bin"]));
+        }
+
+        [TestMethod]
+        public async Task Checksum_ComparesTheHashOneDriveReports() {
+            string local = CreateLargeFile("a.bin", 5000);
+            TransferTarget target = SignedInTarget();
+            target.VerifyChecksum = true;
+
+            await using (ITransferSession session = await new OneDriveTransport().OpenAsync(target, string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gut.bin", CancellationToken.None);
+                reportedHash = new string('0', 64);
+                IOException ex = await Assert.ThrowsAsync<IOException>(() => session.UploadAsync(local, "kaputt.bin", CancellationToken.None));
+                StringAssert.Contains(ex.Message, "Prüfsumme");
+            }
+        }
+
+        [TestMethod]
+        public async Task Delete_RemovesFileAndIgnoresMissingOne() {
+            files["Ablage/alt.pdf"] = new byte[3];
+            await using (ITransferSession session = await new OneDriveTransport().OpenAsync(SignedInTarget(), "Ablage", CancellationToken.None)) {
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync("alt.pdf", CancellationToken.None);
+                await cleanup.DeleteAsync("gibtesnicht.pdf", CancellationToken.None);
+            }
+            Assert.AreEqual(0, files.Count);
         }
 
         private TransferTarget SignedInTarget() {
@@ -631,7 +796,18 @@ namespace DataSend.Tests {
             }
 
             if (call.Path.StartsWith("session/", StringComparison.Ordinal)) {
-                Upload upload = uploads[call.Path];
+                if (!uploads.TryGetValue(call.Path, out Upload? upload)) {
+                    return LocalHttpServer.Reply.Error(404, "{\"error\":{\"code\":404}}");
+                }
+                if (call.Headers["Content-Range"]!.StartsWith("bytes */", StringComparison.Ordinal)) {
+                    // Nachfrage nach dem Stand eines begonnenen Uploads.
+                    Assert.AreEqual(0, call.Body.Length);
+                    var status = LocalHttpServer.Reply.Error(308);
+                    if (upload.Received.Length > 0) {
+                        status.Headers["Range"] = $"bytes=0-{upload.Received.Length - 1}";
+                    }
+                    return status;
+                }
                 string[] parts = call.Headers["Content-Range"]!.Substring(6).Split('-', '/');
                 long start = long.Parse(parts[0]), end = long.Parse(parts[1]), total = long.Parse(parts[2]);
                 Assert.AreEqual(upload.Total, total);
@@ -691,7 +867,7 @@ namespace DataSend.Tests {
                 name = name.Replace("\\'", "'").Replace("\\\\", "\\");
                 bool folder = match.Groups[3].Value == "=";
                 var found = nodes.Where(n => n.Parent == match.Groups[2].Value && n.Name == name && n.Folder == folder)
-                    .Select(n => new { id = n.Id, size = n.Data.Length.ToString() });
+                    .Select(n => new { id = n.Id, size = n.Data.Length.ToString(), md5Checksum = reportedMd5 ?? Convert.ToHexString(MD5.HashData(n.Data)).ToLowerInvariant() });
                 return LocalHttpServer.Reply.Ok(JsonSerializer.Serialize(new { files = found }));
             }
 
@@ -717,9 +893,86 @@ namespace DataSend.Tests {
                     return LocalHttpServer.Reply.Error(404, "{\"error\":{\"code\":404,\"message\":\"File not found: " + id + ".\"}}");
                 }
                 Assert.AreEqual("PATCH", call.Method);
-                return LocalHttpServer.Reply.Ok(Json(nodes.Single(n => n.Id == id)));
+                Node patched = nodes.Single(n => n.Id == id);
+                if (call.Text.Contains("\"trashed\":true", StringComparison.Ordinal)) {
+                    nodes.Remove(patched);
+                }
+                return LocalHttpServer.Reply.Ok(Json(patched));
             }
             return LocalHttpServer.Reply.Error(400, "{\"error\":{\"code\":400}}");
+        }
+
+        private string? reportedMd5;
+
+        [TestMethod]
+        public async Task Upload_ResumesAtTheAddressOfAnEarlierAttempt() {
+            int size = 2 * GoogleDriveTransport.ChunkSize + 1024 * 1024 + 3;
+            string local = CreateLargeFile("gross.bin", size);
+            // Ein früherer Versuch hat das erste Stück schon abgeliefert.
+            var begun = new Upload { Name = "gross.bin", Parent = "root", Total = size, ModifiedTime = "2026-01-01T00:00:00.000Z" };
+            begun.Received.Write(File.ReadAllBytes(local), 0, GoogleDriveTransport.ChunkSize);
+            uploads["session/alt"] = begun;
+            FolderSessionBase.RememberStartedUpload("gdrive|google-test|root|", "gross.bin", local, server.Url + "/session/alt");
+
+            await using (ITransferSession session = await new GoogleDriveTransport().OpenAsync(SignedInTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(FileAt("root:gross.bin")));
+            Assert.IsFalse(server.Calls.Any(c => c.Path.StartsWith("upload/drive/v3/files", StringComparison.Ordinal)), "Es darf kein neuer Upload beginnen.");
+            // Eine Nachfrage nach dem Stand, dann die zwei fehlenden Stücke.
+            Assert.AreEqual(3, server.Calls.Count(c => c.Path == "session/alt"));
+        }
+
+        [TestMethod]
+        public async Task Upload_ExpiredAddressStartsOver_AndForeignAddressIsNeverCalled() {
+            int size = GoogleDriveTransport.ChunkSize + 3;
+            string local = CreateLargeFile("gross.bin", size);
+            FolderSessionBase.RememberStartedUpload("gdrive|google-test|root|", "gross.bin", local, server.Url + "/session/abgelaufen");
+            await using (ITransferSession session = await new GoogleDriveTransport().OpenAsync(SignedInTarget(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(FileAt("root:gross.bin")));
+
+            // Eine gemerkte Adresse, die nicht zu Google führt, bekäme sonst das Zugriffstoken.
+            using (var foreign = new LocalHttpServer(call => LocalHttpServer.Reply.Error(308))) {
+                string other = CreateLargeFile("zwei.bin", size);
+                FolderSessionBase.RememberStartedUpload("gdrive|google-test|root|", "zwei.bin", other, foreign.Url + "/session/x");
+                await using (ITransferSession session = await new GoogleDriveTransport().OpenAsync(SignedInTarget(), string.Empty, CancellationToken.None)) {
+                    await session.UploadAsync(other, "zwei.bin", CancellationToken.None);
+                }
+                Assert.AreEqual(0, foreign.Calls.Count);
+                Assert.AreEqual(size, FileAt("root:zwei.bin").Length);
+            }
+        }
+
+        [TestMethod]
+        public async Task Checksum_ComparesTheMd5DriveReports() {
+            string local = CreateLargeFile("a.bin", 5000);
+            TransferTarget target = SignedInTarget();
+            target.VerifyChecksum = true;
+
+            await using (ITransferSession session = await new GoogleDriveTransport().OpenAsync(target, string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gut.bin", CancellationToken.None);
+                reportedMd5 = new string('0', 32);
+                IOException ex = await Assert.ThrowsAsync<IOException>(() => session.UploadAsync(local, "kaputt.bin", CancellationToken.None));
+                StringAssert.Contains(ex.Message, "Prüfsumme");
+            }
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+        }
+
+        [TestMethod]
+        public async Task Delete_MovesFileToTrashAndIgnoresMissingOne() {
+            Node folder = Add("Ablage", "root", folder: true);
+            Add("alt.pdf", folder.Id, folder: false, new byte[3]);
+            await using (ITransferSession session = await new GoogleDriveTransport().OpenAsync(SignedInTarget(), "Ablage", CancellationToken.None)) {
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync("alt.pdf", CancellationToken.None);
+                await cleanup.DeleteAsync("gibtesnicht.pdf", CancellationToken.None);
+            }
+            Assert.AreEqual(0, server.Failures.Count, string.Join("; ", server.Failures));
+            Assert.AreEqual(0, nodes.Count(n => !n.Folder));
         }
 
         private static TransferTarget SignedInTarget() {
@@ -1009,6 +1262,94 @@ namespace DataSend.Tests {
             using (var buffer = new MemoryStream()) {
                 await response.ResponseStream.CopyToAsync(buffer);
                 Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(buffer.ToArray()));
+            }
+        }
+
+        private async Task<byte[]> ContentOf(string key) {
+            using (Amazon.S3.AmazonS3Client client = Client())
+            using (Amazon.S3.Model.GetObjectResponse response = await client.GetObjectAsync(bucket, key))
+            using (var buffer = new MemoryStream()) {
+                await response.ResponseStream.CopyToAsync(buffer);
+                return buffer.ToArray();
+            }
+        }
+
+        [TestMethod]
+        public async Task Upload_WithChecksumThrottleAndDelete() {
+            string small = CreateLargeFile("klein.bin", 200000);
+            string large = CreateLargeFile("gross.bin", (int)S3Transport.SingleRequestLimit + 5);
+            TransferTarget target = Target();
+            target.VerifyChecksum = true;
+            target.RateLimitKb = 400;
+
+            await using (ITransferSession session = await new S3Transport().OpenAsync(target, "extras", CancellationToken.None)) {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                await session.UploadAsync(small, "klein.bin", CancellationToken.None);
+                watch.Stop();
+                Assert.IsTrue(watch.Elapsed.TotalSeconds > 0.25, $"nicht gebremst: {watch.Elapsed.TotalSeconds:0.00} s");
+                Assert.AreEqual(Hash(File.ReadAllBytes(small)), Hash(await ContentOf("extras/klein.bin")));
+
+                var cleanup = (IRemoteCleanup)session;
+                await cleanup.DeleteAsync("klein.bin", CancellationToken.None);
+                await cleanup.DeleteAsync("klein.bin", CancellationToken.None);
+                await Assert.ThrowsAsync<Amazon.S3.AmazonS3Exception>(() => SizeOf("extras/klein.bin"));
+            }
+
+            // Die große Datei ungebremst, aber mit Prüfsumme je Teil.
+            target.RateLimitKb = 0;
+            await using (ITransferSession session = await new S3Transport().OpenAsync(target, "extras", CancellationToken.None)) {
+                await session.UploadAsync(large, "gross.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(Hash(File.ReadAllBytes(large)), Hash(await ContentOf("extras/gross.bin")));
+        }
+
+        [TestMethod]
+        public async Task Upload_ResumesTheMultipartUploadOfAnEarlierAttempt() {
+            int size = (int)S3Transport.SingleRequestLimit + S3Transport.PartSize + 5;
+            string local = CreateLargeFile("gross.bin", size);
+            byte[] data = File.ReadAllBytes(local);
+
+            // Ein früherer Versuch hat den Upload begonnen und den ersten Teil abgeliefert.
+            string uploadId;
+            using (Amazon.S3.AmazonS3Client client = Client()) {
+                uploadId = (await client.InitiateMultipartUploadAsync(bucket, "gross.bin")).UploadId;
+                await client.UploadPartAsync(new Amazon.S3.Model.UploadPartRequest {
+                    BucketName = bucket, Key = "gross.bin", UploadId = uploadId, PartNumber = 1, PartSize = S3Transport.PartSize,
+                    InputStream = new MemoryStream(data, 0, S3Transport.PartSize)
+                });
+            }
+            FolderSessionBase.RememberStartedUpload($"s3|{endpoint}|{bucket}||key", "gross.bin", local, $"{uploadId}|{S3Transport.PartSize}");
+
+            await using (ITransferSession session = await new S3Transport().OpenAsync(Target(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+
+            Assert.AreEqual(Hash(data), Hash(await ContentOf("gross.bin")));
+            using (Amazon.S3.AmazonS3Client client = Client()) {
+                var open = await client.ListMultipartUploadsAsync(bucket);
+                Assert.AreEqual(0, (open.MultipartUploads ?? new List<Amazon.S3.Model.MultipartUpload>()).Count,
+                    "Der begonnene Upload muss abgeschlossen sein; ein zweiter daneben hieße, es wurde nicht fortgesetzt.");
+            }
+        }
+
+        [TestMethod]
+        public async Task Upload_ChangedFileAbortsTheStaleMultipartUpload() {
+            string local = CreateLargeFile("gross.bin", (int)S3Transport.SingleRequestLimit + 5);
+            string uploadId;
+            using (Amazon.S3.AmazonS3Client client = Client()) {
+                uploadId = (await client.InitiateMultipartUploadAsync(bucket, "gross.bin")).UploadId;
+            }
+            FolderSessionBase.RememberStartedUpload($"s3|{endpoint}|{bucket}||key", "gross.bin", local, $"{uploadId}|{S3Transport.PartSize}");
+            // Die Datei hat sich seit dem ersten Versuch geändert.
+            File.SetLastWriteTimeUtc(local, DateTime.UtcNow.AddMinutes(5));
+
+            await using (ITransferSession session = await new S3Transport().OpenAsync(Target(), string.Empty, CancellationToken.None)) {
+                await session.UploadAsync(local, "gross.bin", CancellationToken.None);
+            }
+            Assert.AreEqual(Hash(File.ReadAllBytes(local)), Hash(await ContentOf("gross.bin")));
+            using (Amazon.S3.AmazonS3Client client = Client()) {
+                var open = await client.ListMultipartUploadsAsync(bucket);
+                Assert.AreEqual(0, (open.MultipartUploads ?? new List<Amazon.S3.Model.MultipartUpload>()).Count);
             }
         }
 

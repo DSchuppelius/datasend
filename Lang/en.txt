@@ -208,7 +208,6 @@ Schon vorhanden ==> If it exists
 Überschreiben ==> Overwrite
 Unter neuem Namen ablegen ==> Store under a new name
 Auslassen ==> Skip
-Nach dem Hochladen prüfen ==> Verify after upload
 Unterordner der Quelle am Ziel nachbilden ==> Recreate the source's subfolders at the target
 Erst als „.part“ hochladen, dann umbenennen (keine halben Dateien am Ziel) ==> Upload as “.part” first, then rename (no half files at the target)
 Auch ungültige Zertifikate annehmen (interne Server) ==> Also accept invalid certificates (internal servers)
@@ -459,7 +458,6 @@ Meldung anzeigen, wenn ein automatischer Lauf scheitert ==> Show a notification 
 Aufträge auch ausführen, wenn niemand angemeldet ist (braucht das Windows-Kennwort) ==> Also run jobs when nobody is signed in (needs the Windows password)
 Testmail senden ==> Send test email
 Datenordner ==> Data folder
-Sicherung … ==> Backup …
 Sicherung erstellen … ==> Create backup …
 Sicherung einspielen … ==> Restore backup …
 Die Einstellungen wurden geändert. Speichern? ==> The settings have been changed. Save?
@@ -715,3 +713,64 @@ Daniel Jörg Schuppelius ==> Daniel Jörg Schuppelius
 schuppelius.org ==> schuppelius.org
 info@schuppelius.org ==> info@schuppelius.org
 Beginn ==> Start
+
+# --- Version 1.3: verification, bandwidth, clean-up at the target ---
+Nicht prüfen ==> Do not verify
+Größe prüfen ==> Verify size
+Größe und Prüfsumme prüfen ==> Verify size and checksum
+Bandbreite ==> Bandwidth
+KB/s (0 = ungebremst) ==> KB/s (0 = unlimited)
+Am Ziel löschen nach ==> Delete at target after
+Tagen (0 = nie) ==> days (0 = never)
+{0} ist verändert angekommen: Die Prüfsumme am Ziel stimmt nicht. ==> {0} arrived altered: the checksum at the target does not match.
+Dropbox kann den begonnenen Upload von {0} nicht fortsetzen: {1} ==> Dropbox cannot resume the started upload of {0}: {1}
+Dropbox-Upload fortsetzen ==> Resuming the Dropbox upload
+Dropbox-Datei löschen ==> Deleting the Dropbox file
+Dropbox-Datei löschen: {0} ==> Deleting the Dropbox file: {0}
+Google-Drive-Datei „{0}“ löschen ==> Deleting the Google Drive file “{0}”
+OneDrive-Element löschen ==> Deleting the OneDrive item
+Azure-Blob löschen ==> Deleting the Azure blob
+WebDAV-Löschen ==> WebDAV delete
+Für {0} gibt es keine Dateiübertragung. ==> There is no file transfer for {0}.
+Alte Dateien am Ziel werden gelöscht … ==> Deleting old files at the target …
+{0} alte Datei(en) am Ziel ließen sich nicht löschen: {1} ==> {0} old file(s) at the target could not be deleted: {1}
+{0} Datei(en) per {1} übertragen, {2}. {3} alte Datei(en) am Ziel gelöscht. ==> {0} file(s) transferred by {1}, {2}. {3} old file(s) deleted at the target.
+(Teil {0} von {1}) ==> (part {0} of {1})
+
+# --- Version 1.3: updates, restart, tasks ---
+Mehr … ==> More …
+Aufgaben neu eintragen ==> Re-register tasks
+Alle Aufgaben sind neu eingetragen und starten dieses Programm. ==> All tasks have been re-registered and start this program.
+Die Sprache wechselt beim nächsten Start. DataSend jetzt neu starten? ==> The language changes at the next start. Restart DataSend now?
+DataSend – Testmail ==> DataSend – test email
+Diese Testmail wurde am {0} um {1} von {2} gesendet.<br><br>Der Postausgangsserver ist richtig eingerichtet. ==> This test email was sent on {0} at {1} from {2}.<br><br>The outgoing mail server is set up correctly.
+Version {0} jetzt herunterladen und installieren?<br><br>DataSend wird dafür kurz geschlossen und startet danach wieder. Aufträge und Einstellungen bleiben erhalten.<br><br>„Nein“ öffnet stattdessen die Seite mit den Änderungen. ==> Download and install version {0} now?<br><br>DataSend will close briefly and start again afterwards. Jobs and settings are kept.<br><br>“No” opens the page with the changes instead.
+Es gibt keine neuere Version als {0} – oder GitHub ist gerade nicht erreichbar. ==> There is no version newer than {0} – or GitHub cannot be reached right now.
+Es wird gerade gesendet. Bitte das Update danach starten. ==> A job is being sent right now. Please start the update afterwards.
+Update wird geladen … ==> Downloading the update …
+Update wird geladen … {0} % ==> Downloading the update … {0} %
+Das Update ließ sich nicht installieren:<br><br>{0}<br><br>Die neue Version steht auch auf der Release-Seite bereit. ==> The update could not be installed:<br><br>{0}<br><br>The new version is also available on the releases page.
+Das Herunterladen hat zu lange gedauert. ==> The download took too long.
+DataSend ließ sich nicht neu starten: {0} ==> DataSend could not be restarted: {0}
+Die geplanten Aufgaben starten DataSend noch von einem anderen Ort:<br><br>{0}<br><br>Auf dieses Programm umstellen?<br><br>{1} ==> The scheduled tasks still start DataSend from a different location:<br><br>{0}<br><br>Switch them to this program?<br><br>{1}
+Zu dieser Version gibt es keinen Installer zum Herunterladen. ==> There is no installer to download for this version.
+GitHub liefert den Installer nicht: {0} ==> GitHub does not deliver the installer: {0}
+Die Datei ist größer, als ein Installer von DataSend sein kann. ==> The file is larger than a DataSend installer can be.
+Die heruntergeladene Datei ist beschädigt: Ihre Prüfsumme passt nicht zu der, die GitHub nennt. ==> The downloaded file is damaged: its checksum does not match the one GitHub states.
+Der heruntergeladene Installer ist nicht signiert oder wurde verändert. Er wird nicht ausgeführt. ==> The downloaded installer is not signed or has been modified. It will not be run.
+Der heruntergeladene Installer trägt eine andere Signatur als diese Installation. Er wird nicht ausgeführt; bitte die neue Version von der Release-Seite laden. ==> The downloaded installer carries a different signature than this installation. It will not be run; please download the new version from the releases page.
+DataSend-Auftrag „{0}“: {1} ==> DataSend job “{0}”: {1}
+DataSend: Ordnerüberwachung und Aufträge „bei Anmeldung“, auch ohne angemeldeten Benutzer ==> DataSend: folder watching and “at sign-in” jobs, even when no user is signed in
+
+# --- Version 1.3: CSV export ---
+Ende ==> End
+Meldung ==> Message
+E-Mails ==> Emails
+Dateiliste ==> File list
+Hinweise ==> Notes
+Start ==> Start
+Status ==> Status
+Bytes ==> Bytes
+Update ==> Update
+ja ==> yes
+nein ==> no

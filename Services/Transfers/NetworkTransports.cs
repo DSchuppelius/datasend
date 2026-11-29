@@ -21,7 +21,9 @@ namespace DataSend.Services.Transfers {
                 ConnectTimeout = timeout,
                 ReadTimeout = timeout,
                 DataConnectionConnectTimeout = timeout,
-                DataConnectionReadTimeout = timeout
+                DataConnectionReadTimeout = timeout,
+                // In KB/s; 0 = ungebremst.
+                UploadRateLimit = (uint)Math.Max(0, target.RateLimitKb)
             };
 
             int port = target.Port > 0 ? target.Port : target.FtpSecurity == FtpSecurity.Implicit ? 990 : 21;
@@ -87,6 +89,27 @@ namespace DataSend.Services.Transfers {
             protected override async Task MoveAsync(string from, string to, CancellationToken cancellationToken) {
                 if (!await client.MoveFile(Remote(from), Remote(to), FtpRemoteExists.Overwrite, cancellationToken).ConfigureAwait(false)) {
                     throw new IOException($"Umbenennen auf dem FTP-Server fehlgeschlagen: {to}");
+                }
+            }
+
+            // Nur Server mit einem der Prüfsummen-Befehle (HASH, XMD5, XSHA1 …) geben Auskunft.
+            protected override async Task<bool?> ChecksumMatchesAsync(string localPath, string path, CancellationToken cancellationToken) {
+                try {
+                    FtpHash hash = await client.GetChecksum(Remote(path), FtpHashAlgorithm.NONE, cancellationToken).ConfigureAwait(false);
+                    if (hash == null || !hash.IsValid) {
+                        return null;
+                    }
+                    return hash.Verify(localPath);
+                } catch (Exception ex) when (ex is FluentFTP.Exceptions.FtpHashUnsupportedException
+                                             || ex is FluentFTP.Exceptions.FtpCommandException || ex is NotSupportedException) {
+                    // Der Server kennt keinen Prüfsummen-Befehl; es bleibt beim Vergleich der Größe.
+                    return null;
+                }
+            }
+
+            protected override async Task RemoveAsync(string path, CancellationToken cancellationToken) {
+                if (await client.FileExists(Remote(path), cancellationToken).ConfigureAwait(false)) {
+                    await client.DeleteFile(Remote(path), cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -233,19 +256,26 @@ namespace DataSend.Services.Transfers {
 
             protected override async Task PutAsync(string localPath, string path, CancellationToken cancellationToken) {
                 string remote = Remote(path);
-                using (var source = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)) {
+                using (var file = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)) {
                     if (MayResume && await client.ExistsAsync(remote, cancellationToken).ConfigureAwait(false)) {
                         long done = client.GetAttributes(remote).Size;
-                        if (done > 0 && done <= source.Length) {
+                        if (done > 0 && done <= file.Length) {
                             // Fortsetzen: nur anhängen, was nach dem abgebrochenen Versuch noch fehlt.
-                            source.Position = done;
+                            file.Position = done;
                             using (Renci.SshNet.Sftp.SftpFileStream append = client.Open(remote, FileMode.Append, FileAccess.Write)) {
-                                await source.CopyToAsync(append, 81920, cancellationToken).ConfigureAwait(false);
+                                await Throttle(file).CopyToAsync(append, 81920, cancellationToken).ConfigureAwait(false);
                             }
                             return;
                         }
                     }
-                    await client.UploadFileAsync(source, remote, true, null, cancellationToken).ConfigureAwait(false);
+                    await client.UploadFileAsync(Throttle(file), remote, true, null, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            protected override async Task RemoveAsync(string path, CancellationToken cancellationToken) {
+                string remote = Remote(path);
+                if (await client.ExistsAsync(remote, cancellationToken).ConfigureAwait(false)) {
+                    await client.DeleteFileAsync(remote, cancellationToken).ConfigureAwait(false);
                 }
             }
 

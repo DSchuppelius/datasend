@@ -184,6 +184,132 @@ namespace DataSend.Tests {
             Assert.IsTrue(german.Count > 250, $"Zu wenige Texte gefunden ({german.Count}); der Test sieht die Oberfläche nicht mehr.");
         }
 
+        // --- Meldungen im Quelltext ---
+
+        private static string SourceRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+
+        /// <summary>
+        /// Alle Zeichenketten des Programms, die nach einem deutschen Satz aussehen – auch solche, die
+        /// über mehrere Zeilen mit + zusammengesetzt sind. Werte in {…} werden zu Platzhaltern.
+        /// </summary>
+        private static List<(string File, string Text)> GermanTextsInSource() {
+            var result = new List<(string, string)>();
+            var literal = new Regex(@"(?<![@\w])\$?""(?:[^""\\\r\n]|\\.)*""(?:\s*\+\s*\$?""(?:[^""\\\r\n]|\\.)*"")*");
+            var files = Directory.GetFiles(SourceRoot, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(@"\DataSend.Tests\") && !f.Contains(@"\bin\") && !f.Contains(@"\obj\") && !f.Contains(@"\artifacts\"));
+            foreach (string file in files) {
+                foreach (string rawLine in SplitStatements(File.ReadAllText(file))) {
+                    // Das technische Protokoll bleibt deutsch; Attribute und Kommentare zeigt niemand an.
+                    string line = rawLine.TrimStart();
+                    if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("[", StringComparison.Ordinal) || line.Contains("Logger.")
+                        || line.Contains("DllImport") || line.Contains("Assert.")) {
+                        continue;
+                    }
+                    foreach (Match match in literal.Matches(rawLine)) {
+                        string text = Unquote(match.Value);
+                        if (LooksGerman(text)) {
+                            result.Add((Path.GetFileName(file), text));
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        // Eine Anweisung kann über mehrere Zeilen gehen; zusammengehalten wird, was mit + weitergeht.
+        private static IEnumerable<string> SplitStatements(string source) {
+            var current = new System.Text.StringBuilder();
+            foreach (string line in source.Split('\n')) {
+                string trimmed = line.TrimEnd('\r').TrimEnd();
+                current.Append(trimmed);
+                if (trimmed.EndsWith("+", StringComparison.Ordinal) || trimmed.EndsWith("(", StringComparison.Ordinal) || trimmed.EndsWith(",", StringComparison.Ordinal)) {
+                    current.Append(' ');
+                    continue;
+                }
+                yield return current.ToString();
+                current.Clear();
+            }
+            if (current.Length > 0) {
+                yield return current.ToString();
+            }
+        }
+
+        private static string Unquote(string concatenated) {
+            var text = new System.Text.StringBuilder();
+            int hole = 0;
+            foreach (Match part in Regex.Matches(concatenated, @"(\$?)""((?:[^""\\]|\\.)*)""")) {
+                string body = Regex.Replace(part.Groups[2].Value, @"\\(.)", m => m.Groups[1].Value switch {
+                    "r" => "\r", "n" => "\n", "t" => "\t", _ => m.Groups[1].Value
+                });
+                if (part.Groups[1].Value == "$") {
+                    body = body.Replace("{{", "\u0001").Replace("}}", "\u0002");
+                    body = Regex.Replace(body, @"\{[^{}]*\}", m => "\u0003" + (hole++) + "\u0003");
+                    body = body.Replace("\u0001", "{").Replace("\u0002", "}");
+                }
+                text.Append(body);
+            }
+            // Platzhalter bekommen Werte, die in keiner Sprache etwas bedeuten.
+            return Regex.Replace(text.ToString(), "\u0003(\\d+)\u0003", m => "Q" + m.Groups[1].Value + "Q");
+        }
+
+        private static bool LooksGerman(string text) {
+            if (text.Length < 12 || !text.Contains(' ')) {
+                return false;
+            }
+            // Mindestens ein Wort, das es nur im Deutschen gibt, oder ein Umlaut.
+            return Regex.IsMatch(text, "[äöüÄÖÜß]") || Regex.IsMatch(text, @"\b(der|die|das|und|nicht|ist|wird|werden|wurde|kein|keine|eine|einen|für|mit|bitte|oder|auf|zu|von|beim|sich)\b", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>
+        /// Jede Meldung, die das Programm auf Deutsch zusammensetzt, muss sich ins Englische
+        /// übersetzen lassen – sonst erscheint sie in der englischen Oberfläche deutsch. Was mit
+        /// Absicht deutsch bleibt (Vorgabetexte neuer Aufträge, die danach dem Benutzer gehören),
+        /// steht in der Liste unten.
+        /// </summary>
+        [TestMethod]
+        public void English_EveryMessageInTheSourceHasATranslation() {
+            string[] onPurpose = {
+                // Vorgaben für neue Aufträge: Sie werden beim Anlegen übersetzt und gehören danach dem Benutzer.
+                "Guten Tag,", "{job} vom {date}",
+                // Kommandozeilenhilfe und Beschreibungen, die nur im Quelltext stehen.
+            };
+            List<(string File, string Text)> texts = GermanTextsInSource();
+            Assert.IsTrue(texts.Count > 300, $"Nur {texts.Count} Texte gefunden; der Test liest den Quelltext nicht mehr richtig.");
+
+            // Die deutschen Seiten aller Einträge, Zeile für Zeile; Platzhalter als beliebiger Text.
+            List<string> entryLines = File.ReadAllLines(LanguageFile)
+                .Where(line => !line.StartsWith('#') && line.Contains(" ==> "))
+                .SelectMany(line => line.Substring(0, line.IndexOf(" ==> ", StringComparison.Ordinal)).Split(new[] { "<br>" }, StringSplitOptions.None))
+                .Select(line => Regex.Replace(line, @"\{\d+\}", "QxQ"))
+                .ToList();
+
+            L.Initialize("en");
+            var missing = new SortedSet<string>(StringComparer.Ordinal);
+            foreach ((string file, string text) in texts) {
+                // Zeitpläne beschreibt ScheduleCalculator in jeder Sprache selbst (DescribeEnglish).
+                if (onPurpose.Any(text.StartsWith) || file == "ScheduleCalculator.cs") {
+                    continue;
+                }
+                string translated = L.T(text);
+                // Zeile für Zeile: Bleibt eine deutsch aussehende Zeile unverändert, fehlt ihr Eintrag.
+                string[] before = text.Split('\n');
+                string[] after = translated.Split('\n');
+                for (int i = 0; i < before.Length; i++) {
+                    string line = before[i].Trim();
+                    if (!LooksGerman(line) || i >= after.Length || after[i].Trim() != line) {
+                        continue;
+                    }
+                    // Ein Satz, den der Code aus Bausteinen zusammensetzt, steht als Ganzes in der Sprachdatei;
+                    // der Baustein muss dann in einem der Einträge vorkommen.
+                    string pattern = Regex.Replace(Regex.Escape(line.Trim('.', ' ')), @"Q\d+Q", ".+?");
+                    if (!entryLines.Any(entry => Regex.IsMatch(entry, pattern))) {
+                        missing.Add($"{file}: {line}");
+                    }
+                }
+            }
+            Assert.AreEqual(0, missing.Count, $"{missing.Count} Meldungen ohne englischen Eintrag:\r\n" + string.Join("\r\n", missing));
+        }
+
         [TestMethod]
         public void EveryEntryOfTheLanguageFileIsWellFormed() {
             string file = LanguageFile;

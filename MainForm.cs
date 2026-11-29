@@ -22,7 +22,8 @@ namespace DataSend {
         private readonly Panel footerPanel;
         private Panel updateSeparator = null!;
         private LinkLabel updateLink = null!;
-        private string updateUrl = UpdateChecker.ReleasesPage;
+        private UpdateInfo? availableUpdate;
+        private bool updating;
         private readonly System.Windows.Forms.Timer refreshTimer;
         private NavItem? navOverview;
         private NavItem? navJobs;
@@ -72,6 +73,8 @@ namespace DataSend {
             };
             overviewPage.OpenJobsRequested += (s, e) => ShowPage(Page.Jobs);
             overviewPage.OpenSettingsRequested += (s, e) => ShowPage(Page.Settings);
+            settingsPage.RestartRequested += (s, e) => Restart();
+            settingsPage.UpdateCheckRequested += (s, e) => CheckForUpdate(manual: true);
             settingsPage.Saved += (s, e) => {
                 // Das Design kann geändert worden sein – geöffnete Seiten direkt anpassen.
                 ReapplyTheme();
@@ -90,7 +93,7 @@ namespace DataSend {
                 Padding = new Padding(18, 13, 0, 0),
                 WrapContents = false
             };
-            var footerFont = new Font("Segoe UI", 9.75F);
+            var footerFont = Dpi.Font("Segoe UI", 9.75F);
 
             flow.Controls.Add(new Label { AutoSize = true, Font = footerFont, Margin = Padding.Empty, Text = "Daniel Jörg Schuppelius" });
             flow.Controls.Add(new Panel { Size = new Size(1, 18), Margin = new Padding(14, 0, 14, 0), Tag = "separator" });
@@ -107,7 +110,7 @@ namespace DataSend {
             // Erscheint nur, wenn auf GitHub eine neuere Version liegt.
             updateSeparator = new Panel { Size = new Size(1, 18), Margin = new Padding(14, 0, 14, 0), Tag = "separator", Visible = false };
             updateLink = new LinkLabel { AutoSize = true, Font = footerFont, Margin = Padding.Empty, TabStop = true, Visible = false };
-            updateLink.LinkClicked += (s, e) => OpenShell(updateUrl);
+            updateLink.LinkClicked += (s, e) => InstallUpdate();
             flow.Controls.Add(updateSeparator);
             flow.Controls.Add(updateLink);
 
@@ -115,22 +118,147 @@ namespace DataSend {
             return panel;
         }
 
-        private async void CheckForUpdate() {
+        /// <param name="manual">Vom Benutzer angestoßen: Dann gibt es auch eine Antwort, wenn nichts Neues da ist.</param>
+        private async void CheckForUpdate(bool manual = false) {
             // Mit umgelenkter Ablage (Tests, Zweitkonfiguration) bleibt die Anwendung für sich.
-            if (!AppSettingsStore.Current.CheckForUpdates || AppPaths.IsOverridden) {
+            if (!manual && (!AppSettingsStore.Current.CheckForUpdates || AppPaths.IsOverridden)) {
                 return;
             }
             UpdateInfo? update;
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15))) {
                 update = await UpdateChecker.CheckAsync(UpdateChecker.CurrentVersion, timeout.Token);
             }
-            if (update == null || IsDisposed) {
+            if (IsDisposed) {
                 return;
             }
-            updateUrl = update.Url;
+            if (update == null) {
+                if (manual) {
+                    AppDialog.Show(this, $"Es gibt keine neuere Version als {UpdateChecker.CurrentVersion} – oder GitHub ist gerade nicht erreichbar.",
+                        "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+            availableUpdate = update;
             updateLink.Text = $"Version {update.Version} ist verfügbar";
             updateSeparator.Visible = true;
             updateLink.Visible = true;
+            if (manual) {
+                InstallUpdate();
+            }
+        }
+
+        // Die installierte Fassung holt sich den Installer selbst; die einzelne Exe führt zur Release-Seite.
+        private async void InstallUpdate() {
+            UpdateInfo? update = availableUpdate;
+            if (update == null || updating) {
+                return;
+            }
+            if (update.InstallerUrl.Length == 0 || !UpdateInstaller.IsInstalledCopy()) {
+                OpenShell(update.Url);
+                return;
+            }
+            if (jobsPage.IsBusy) {
+                AppDialog.Show(this, "Es wird gerade gesendet. Bitte das Update danach starten.", "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            DialogResult answer = AppDialog.Show(this,
+                $"Version {update.Version} jetzt herunterladen und installieren?\r\n\r\n" +
+                "DataSend wird dafür kurz geschlossen und startet danach wieder. Aufträge und Einstellungen bleiben erhalten.\r\n\r\n" +
+                "„Nein“ öffnet stattdessen die Seite mit den Änderungen.",
+                "Update", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.No) {
+                OpenShell(update.Url);
+            }
+            if (answer != DialogResult.Yes) {
+                return;
+            }
+
+            updating = true;
+            string linkText = updateLink.Text;
+            try {
+                var progress = new Progress<int>(percent => {
+                    if (!IsDisposed) {
+                        updateLink.Text = percent >= 0 ? $"Update wird geladen … {percent} %" : "Update wird geladen …";
+                    }
+                });
+                string installer;
+                using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15))) {
+                    CancellationToken token = timeout.Token;
+                    installer = await Task.Run(() => UpdateInstaller.DownloadAsync(update, progress, token));
+                }
+                if (IsDisposed) {
+                    return;
+                }
+                UpdateInstaller.Launch(installer);
+                Close();
+            } catch (Exception ex) when (ex is IOException || ex is HttpRequestException || ex is InvalidOperationException || ex is OperationCanceledException
+                                         || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception) {
+                Logger.Warn($"Update nicht installiert: {ex.Message}", "MainForm");
+                if (IsDisposed) {
+                    return;
+                }
+                updateLink.Text = linkText;
+                string reason = ex is OperationCanceledException ? "Das Herunterladen hat zu lange gedauert." : ex.Message;
+                AppDialog.Show(this, $"Das Update ließ sich nicht installieren:\r\n\r\n{reason}\r\n\r\nDie neue Version steht auch auf der Release-Seite bereit.",
+                    "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            } finally {
+                updating = false;
+            }
+        }
+
+        // Für Einstellungen, die erst beim Start wirken (Sprache).
+        private void Restart() {
+            string? exe = Environment.ProcessPath;
+            if (exe == null || jobsPage.IsBusy) {
+                return;
+            }
+            try {
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose();
+            } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException) {
+                AppDialog.Show(this, $"DataSend ließ sich nicht neu starten: {ex.Message}", "Fehler", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            Close();
+        }
+
+        /// <summary>
+        /// Beim Start: Zeigen Aufgabenplanung oder Autostart noch auf eine andere Exe, werden sie auf
+        /// diese umgestellt; und ein Agent, der laufen sollte, wird gestartet.
+        /// </summary>
+        private async void CheckRegistrations() {
+            if (AppPaths.IsOverridden) {
+                return;
+            }
+            string? elsewhere = await Task.Run(JobActivation.RegisteredElsewhere);
+            if (IsDisposed) {
+                return;
+            }
+            if (elsewhere == null) {
+                // Nach einem Update oder einem Absturz läuft der Agent nicht mehr; hier kommt er wieder.
+                await Task.Run(() => AgentService.Sync(JobStore.LoadAll(), out _));
+                return;
+            }
+
+            // Gibt es die andere Exe noch, ist der Wechsel eine Entscheidung; ist sie weg, laufen die Aufgaben ins Leere.
+            if (File.Exists(elsewhere)) {
+                DialogResult answer = AppDialog.Show(this,
+                    "Die geplanten Aufgaben starten DataSend noch von einem anderen Ort:\r\n\r\n" + elsewhere +
+                    "\r\n\r\nAuf dieses Programm umstellen?\r\n\r\n" + Environment.ProcessPath,
+                    "DataSend", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer != DialogResult.Yes) {
+                    return;
+                }
+            }
+            JobsPage.EnsureWindowsPassword(this);
+            List<string> problems = await Task.Run(JobActivation.ReapplyAll);
+            if (IsDisposed) {
+                return;
+            }
+            jobsPage.RefreshData();
+            if (problems.Count > 0) {
+                AppDialog.Show(this, "Beim Eintragen der Aufgaben gab es Probleme:\r\n\r\n" + string.Join("\r\n", problems), "DataSend",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void OpenShell(string target) {
@@ -152,6 +280,7 @@ namespace DataSend {
             ShowPage(Page.Overview);
             CenterToScreen();
             refreshTimer.Start();
+            CheckRegistrations();
         }
 
         private void ShowPage(Page page) {
