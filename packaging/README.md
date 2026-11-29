@@ -32,6 +32,31 @@ Workflow nicht.
 Ohne Tag lässt er sich unter **Actions → Release → Run workflow** als Probelauf
 starten. Die Dateien liegen danach als Build-Artefakt am Lauf.
 
+Bei jedem Push auf `main` und bei jedem Pull Request baut und testet außerdem
+`.github/workflows/ci.yml`; dieser Workflow veröffentlicht nichts.
+
+## Signieren
+
+Ohne Signatur warnt Windows SmartScreen beim ersten Start. Der Release-Workflow signiert
+die Exe und den Installer, sobald im Repository unter **Settings → Secrets and variables →
+Actions** zwei Secrets hinterlegt sind:
+
+| Secret             | Inhalt                                                        |
+|--------------------|---------------------------------------------------------------|
+| `SIGN_CERTIFICATE` | PFX-Datei des Code-Signing-Zertifikats, Base64-kodiert        |
+| `SIGN_PASSWORD`    | Kennwort der PFX-Datei                                        |
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('zertifikat.pfx')) | Set-Clipboard
+```
+
+Ohne die Secrets entstehen dieselben Dateien unsigniert. Lokal signiert
+`build-package.ps1 -CertificateFile zertifikat.pfx -CertificatePassword …`; dafür braucht es
+`signtool.exe` aus dem Windows SDK. Zertifikate, deren Schlüssel auf einem Token oder in
+einem Cloud-HSM liegt (bei neu ausgestellten Zertifikaten üblich), lassen sich nicht als
+PFX exportieren – dann muss der Signierschritt auf das Werkzeug des Anbieters umgestellt
+werden.
+
 ## Voraussetzungen zum lokalen Bauen
 
 - .NET 10 SDK
@@ -67,7 +92,9 @@ die Protokolle unter `%LOCALAPPDATA%\DataSend`. Sie hängen nicht am Ort der Exe
   sich den Pfad der Exe. Wer die Exe verschiebt oder von der portablen auf die
   installierte Fassung wechselt, öffnet danach jeden Auftrag einmal und speichert ihn –
   das trägt den neuen Pfad ein.
-- **Deinstallation:** Der Installer legt keine geplanten Aufgaben und keinen Autostart
-  an und entfernt auch keine. Vor dem Deinstallieren die Aufträge in DataSend löschen
-  oder deaktivieren; sonst bleiben Aufgaben unter `DataSend\` in der Aufgabenplanung
-  zurück, die ins Leere laufen.
+- **Deinstallation:** Der Deinstaller ruft `DataSend.exe /uninstall` auf. Das entfernt
+  die geplanten Aufgaben unter `DataSend\` und den Autostart und beendet den
+  Hintergrund-Agenten – für das Konto, das deinstalliert. Hat ein anderer Benutzer des
+  Rechners eigene Aufträge, bleiben dessen Aufgaben stehen; er entfernt sie, indem er vor
+  der Deinstallation selbst `DataSend.exe /uninstall` ausführt. Aufträge und
+  Einstellungen unter `%APPDATA%\DataSend` bleiben in jedem Fall erhalten.

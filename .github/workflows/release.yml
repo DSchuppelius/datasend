@@ -49,10 +49,26 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      # Signiert wird nur, wenn im Repository ein Zertifikat hinterlegt ist: die Secrets
+      # SIGN_CERTIFICATE (PFX-Datei, Base64-kodiert) und SIGN_PASSWORD. Ohne sie entstehen
+      # dieselben Dateien unsigniert.
       - name: Bauen, testen und paketieren
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./packaging/build-package.ps1 -Version $env:VERSION -RunTests -Installer
+          SIGN_CERTIFICATE: ${{ secrets.SIGN_CERTIFICATE }}
+          SIGN_PASSWORD: ${{ secrets.SIGN_PASSWORD }}
+        run: |
+          $sign = @{}
+          if ($env:SIGN_CERTIFICATE) {
+              $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERTIFICATE))
+              $sign = @{ CertificateFile = $pfx; CertificatePassword = $env:SIGN_PASSWORD }
+          }
+          try {
+              ./packaging/build-package.ps1 -Version $env:VERSION -RunTests -Installer @sign
+          } finally {
+              if ($sign.CertificateFile) { Remove-Item $sign.CertificateFile -Force -ErrorAction SilentlyContinue }
+          }
 
       - name: Release veröffentlichen
         if: github.event_name == 'push'

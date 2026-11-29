@@ -24,6 +24,14 @@
 .PARAMETER IsccPath
     Pfad zur ISCC.exe, falls Inno Setup nicht am üblichen Ort installiert ist.
 
+.PARAMETER CertificateFile
+    PFX-Datei mit einem Code-Signing-Zertifikat. Ist sie angegeben, werden die Exe und der
+    Installer signiert; ohne sie entstehen dieselben Dateien unsigniert. Benötigt signtool.exe
+    aus dem Windows SDK.
+
+.PARAMETER CertificatePassword
+    Kennwort der PFX-Datei.
+
 .EXAMPLE
     ./packaging/build-package.ps1 -Version 1.0.0 -RunTests -Installer
 #>
@@ -33,7 +41,9 @@ param(
     [string]$Configuration = 'Release',
     [switch]$RunTests,
     [switch]$Installer,
-    [string]$IsccPath
+    [string]$IsccPath,
+    [string]$CertificateFile,
+    [string]$CertificatePassword
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,6 +76,33 @@ function Resolve-Iscc {
     throw 'ISCC.exe konnte nicht gefunden werden. Bitte Inno Setup installieren oder -IsccPath angeben.'
 }
 
+function Resolve-SignTool {
+    $command = Get-Command 'signtool.exe' -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    if (Test-Path $kits) {
+        $found = Get-ChildItem -Path $kits -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    throw 'signtool.exe konnte nicht gefunden werden. Bitte das Windows SDK installieren oder ohne -CertificateFile bauen.'
+}
+
+# Signiert mit Zeitstempel: Die Signatur bleibt so auch gültig, wenn das Zertifikat abgelaufen ist.
+function Invoke-Sign([string]$File) {
+    if (-not $signTool) { return }
+    $arguments = @('sign', '/fd', 'SHA256', '/f', $CertificateFile, '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256',
+        '/d', 'DataSend', '/du', 'https://github.com/DSchuppelius/datasend')
+    if ($CertificatePassword) { $arguments += @('/p', $CertificatePassword) }
+    & $signTool @arguments $File
+    if ($LASTEXITCODE -ne 0) {
+        throw "Signieren von '$File' fehlgeschlagen (ExitCode $LASTEXITCODE)."
+    }
+    Write-Host "Signiert: $File" -ForegroundColor Green
+}
+
 # Version bestimmen und prüfen, bevor etwas gebaut wird.
 if (-not $Version) {
     $match = [regex]::Match([IO.File]::ReadAllText($projectFile), '<Version>([^<]+)</Version>')
@@ -83,6 +120,13 @@ if (-not (Get-Command 'dotnet' -ErrorAction SilentlyContinue)) {
     throw 'dotnet wurde nicht gefunden. Bitte das .NET 10 SDK installieren.'
 }
 $iscc = if ($Installer) { Resolve-Iscc }
+$signTool = $null
+if ($CertificateFile) {
+    if (-not (Test-Path $CertificateFile)) {
+        throw "Das Zertifikat wurde unter '$CertificateFile' nicht gefunden."
+    }
+    $signTool = Resolve-SignTool
+}
 
 if ($RunTests) {
     & dotnet test $testProject -c $Configuration --nologo
@@ -118,6 +162,9 @@ if ($extra.Count -gt 0) {
     throw "Neben DataSend.exe liegen unerwartete Dateien: $(($extra | ForEach-Object Name) -join ', ')"
 }
 
+# Vor dem Kopieren und Einpacken, damit alle drei Pakete die signierte Exe enthalten.
+Invoke-Sign $publishedExe
+
 $exePath = Join-Path $artifacts 'DataSend.exe'
 Copy-Item -LiteralPath $publishedExe -Destination $exePath -Force
 Write-Host ""
@@ -136,5 +183,6 @@ if ($Installer) {
     if ($LASTEXITCODE -ne 0) {
         throw "Installer fehlgeschlagen (ExitCode $LASTEXITCODE)."
     }
+    Invoke-Sign (Join-Path $artifacts "DataSend-Setup-$Version.exe")
     Write-Host "Installer erstellt: $(Join-Path $artifacts "DataSend-Setup-$Version.exe")" -ForegroundColor Green
 }

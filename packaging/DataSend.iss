@@ -3,7 +3,8 @@
 ;
 ; Der Installer legt bewusst keine geplanten Aufgaben und keinen Autostart an: Beides richtet
 ; DataSend selbst ein, je Benutzer und passend zu dessen Aufträgen, sobald ein Auftrag gespeichert
-; wird. Die .NET-Laufzeit steckt in der Exe; geprüft oder nachinstalliert wird hier nichts.
+; wird. Beim Deinstallieren räumt DataSend beides wieder ab (siehe [UninstallRun]).
+; Die .NET-Laufzeit steckt in der Exe; geprüft oder nachinstalliert wird hier nichts.
 
 #ifndef AppVersion
   #error AppVersion fehlt. Bitte über packaging\build-package.ps1 -Installer bauen.
@@ -52,6 +53,12 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 [Icons]
 Name: "{autoprograms}\DataSend"; Filename: "{app}\DataSend.exe"
 Name: "{autodesktop}\DataSend"; Filename: "{app}\DataSend.exe"; Tasks: desktopicon
+
+[UninstallRun]
+; Entfernt die geplanten Aufgaben und den Autostart des Benutzers, der deinstalliert, und beendet
+; den Hintergrund-Agenten – sonst blieben Aufgaben zurück, die ins Leere laufen. Aufträge und
+; Einstellungen unter %APPDATA% bleiben erhalten.
+Filename: "{app}\DataSend.exe"; Parameters: "/uninstall"; RunOnceId: "DataSendCleanup"; Flags: runhidden
 
 [Run]
 ; Als der Benutzer, der die Einrichtung gestartet hat – nicht mit den Administratorrechten des Installers.

@@ -1261,19 +1261,25 @@ namespace DataSend.Pages {
                     break;
                 case ScheduleKind.AtLogon:
                     nextRunLabel.Text = "Läuft kurz nach jeder Anmeldung";
-                    scheduleHintLabel.Text = "Ein kleiner Hintergrund-Agent startet mit Ihrer Anmeldung an Windows und führt den Auftrag etwa 20 Sekunden später aus.";
+                    scheduleHintLabel.Text = AppSettingsStore.Current.RunWithoutLogon
+                        ? "Ein kleiner Hintergrund-Agent startet mit dem Rechner (Einstellung „auch ohne Anmeldung ausführen“) und führt den Auftrag kurz danach aus."
+                        : "Ein kleiner Hintergrund-Agent startet mit Ihrer Anmeldung an Windows und führt den Auftrag etwa 20 Sekunden später aus.";
                     break;
                 case ScheduleKind.Watch:
                     nextRunLabel.Text = "Läuft, sobald sich in den Quellordnern etwas tut";
-                    scheduleHintLabel.Text = "Ein kleiner Hintergrund-Agent im Infobereich beobachtet die Ordner aus dem Reiter „Dateien“. Er startet mit Ihrer " +
-                        "Anmeldung an Windows. Gesendet werden nur Dateien, die noch nicht gesendet wurden; Netzlaufwerke prüft er zusätzlich alle 5 Minuten.";
+                    scheduleHintLabel.Text = "Ein kleiner Hintergrund-Agent beobachtet die Ordner aus dem Reiter „Dateien“. Er startet "
+                        + (AppSettingsStore.Current.RunWithoutLogon ? "mit dem Rechner, auch ohne Anmeldung" : "mit Ihrer Anmeldung an Windows und sitzt im Infobereich")
+                        + ". Gesendet werden nur Dateien, die noch nicht gesendet wurden; Netzlaufwerke prüft er zusätzlich alle 5 Minuten.";
                     break;
                 default:
                     nextRunLabel.Text = next.HasValue
                         ? $"{ScheduleCalculator.Describe(schedule)} – nächster Lauf {ScheduleCalculator.FormatWhen(next, now)}"
                         : $"{ScheduleCalculator.Describe(schedule)} – kein Lauf mehr in der Zukunft";
-                    scheduleHintLabel.Text = "Die Windows-Aufgabenplanung startet den Auftrag, auch wenn DataSend nicht geöffnet ist. Sie müssen dazu an " +
-                        "Windows angemeldet sein. War der Rechner zur geplanten Zeit aus, wird der Lauf beim nächsten Start nachgeholt.";
+                    scheduleHintLabel.Text = "Die Windows-Aufgabenplanung startet den Auftrag, auch wenn DataSend nicht geöffnet ist. "
+                        + (AppSettingsStore.Current.RunWithoutLogon
+                            ? "Angemeldet sein müssen Sie dazu nicht (Einstellung „auch ohne Anmeldung ausführen“). "
+                            : "Sie müssen dazu an Windows angemeldet sein; ändern lässt sich das in den Einstellungen. ")
+                        + "War der Rechner zur geplanten Zeit aus, wird der Lauf beim nächsten Start nachgeholt.";
                     break;
             }
         }

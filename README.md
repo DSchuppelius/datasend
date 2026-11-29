@@ -2,16 +2,23 @@
 
 Windows-Programm, das festgelegte Dateien automatisch versendet oder überträgt – per E-Mail, in
 einen Ordner oder auf eine Netzwerkfreigabe, per FTP/FTPS, SFTP, WebDAV oder HTTP-Upload, nach
-Amazon S3, Dropbox, OneDrive/SharePoint oder Google Drive. Es läuft
-nach Zeitplan, bei der Anmeldung oder sobald in einem überwachten Ordner neue Dateien auftauchen.
+Amazon S3, Azure Blob Storage, Dropbox, OneDrive/SharePoint oder Google Drive, auf Wunsch an mehrere
+Ziele zugleich und verschlüsselt. Es läuft nach Zeitplan, bei der Anmeldung oder sobald in einem
+überwachten Ordner neue Dateien auftauchen.
 Oberfläche und Aufbau folgen [DataClean](https://github.com/DSchuppelius/dataclean).
+
+![Übersicht](docs/uebersicht.png)
 
 ## Installation
 
 Unter [Releases](https://github.com/DSchuppelius/datasend/releases) liegen ein Installer, die
 einzelne `DataSend.exe` und ein ZIP. Die Exe läuft unter Windows x64 ohne weitere Dateien; .NET
 muss nicht installiert sein. Wie die Pakete entstehen, steht in
-[packaging/README.md](packaging/README.md).
+[packaging/README.md](packaging/README.md), was sich geändert hat, in [CHANGELOG.md](CHANGELOG.md).
+
+Die Pakete sind nicht signiert. Windows SmartScreen warnt deshalb beim ersten Start; über „Weitere
+Informationen“ lässt sich das Programm trotzdem ausführen. Liegt auf GitHub eine neuere Version,
+zeigt DataSend das in der Fußzeile an (abschaltbar in den Einstellungen).
 
 ## Benutzung
 
@@ -23,12 +30,18 @@ muss nicht installiert sein. Wie die Pakete entstehen, steht in
 Die **Übersicht** zeigt die anstehenden Sendungen und die letzten Läufe, das **Protokoll** jeden
 Lauf mit Dateien und Hinweisen.
 
+![Auftrag bearbeiten](docs/auftrag.png)
+
 ### Dateien
 
 Je Zeile eine Quelle: eine Datei, ein Ordner oder ein Muster wie `C:\Berichte\*.pdf`.
 Umgebungsvariablen (`%USERPROFILE%`) und Platzhalter (`C:\Berichte\{date:yyyy-MM}`) werden aufgelöst.
 
-- **Auswahl:** alle Dateien, nur seit dem letzten Versand geänderte oder nur noch nicht gesendete
+- **Auswahl:** alle Dateien, nur seit dem letzten Versand geänderte oder nur noch nicht gesendete.
+  DataSend merkt sich je Auftrag Pfad, Änderungsdatum und Größe der gesendeten Dateien. Mit
+  **auch am Inhalt erkennen** kommt eine Prüfsumme dazu: Eine umbenannte oder verschobene, sonst
+  unveränderte Datei geht dann nicht noch einmal raus. Über **Gesendet …** in der Auftragsliste
+  lässt sich diese Merkliste leeren (alles erneut senden) oder mit dem jetzigen Ordnerinhalt füllen.
 - **Filter:** Unterordner, Ausschlussmuster (`*.tmp; ~$*`), Mindest- und Höchstalter, größte Datei,
   nur die N neuesten, Dateien in Benutzung auslassen
 - **Reguläre Ausdrücke:** „Name passt auf“ lässt nur Dateien durch, deren Name passt, etwa
@@ -40,17 +53,22 @@ Umgebungsvariablen (`%USERPROFILE%`) und Platzhalter (`C:\Berichte\{date:yyyy-MM
 
 ### Ziel
 
-Jeder Auftrag hat ein Ziel:
+Jeder Auftrag hat ein Ziel oder mehrere. Weitere Ziele kommen im Reiter „Ziel“ über **+** dazu,
+etwa „per E-Mail an den Steuerberater und zusätzlich ins Archiv“. Der Lauf beliefert sie der Reihe
+nach, die E-Mail zuletzt. Als gesendet gilt eine Datei erst, wenn sie überall angekommen ist;
+scheitert ein Ziel, kommt sie beim nächsten Lauf für alle wieder. Ein Auftrag kann nur ein
+E-Mail-Ziel haben.
 
 | Ziel                         | Angaben                                                          |
 |------------------------------|------------------------------------------------------------------|
 | E-Mail                       | Empfänger und Text im Reiter „E-Mail“, Dateien als Anhang        |
-| Ordner oder Netzwerkfreigabe | Zielordner, z. B. `\\server\freigabe\Eingang`                    |
+| Ordner oder Netzwerkfreigabe | Zielordner, z. B. `\\server\freigabe\Eingang`; für Freigaben mit eigener Anmeldung Benutzer und Passwort |
 | FTP / FTPS                   | Server, Port, Verschlüsselung (explizit/implizit), passiver Modus |
 | SFTP                         | Server, Passwort oder Schlüsseldatei, Fingerabdruck des Servers  |
 | WebDAV                       | Adresse des Ordners, z. B. bei Nextcloud `https://…/remote.php/dav/files/<Name>/<Ordner>` |
 | HTTP-Upload                  | Adresse, POST als Formular oder PUT, eigene Kopfzeilen (API-Schlüssel) |
 | Amazon S3 und kompatible     | Bucket, Region, Zugriffsschlüssel; Endpunkt für MinIO, Wasabi, Backblaze B2 … |
+| Azure Blob Storage           | Adresse des Containers und SAS-Token (oder die ganze SAS-URL), Ordner |
 | Dropbox                      | App-Schlüssel, Ordner; Anmeldung im Browser                      |
 | OneDrive / SharePoint        | Anwendungs-ID, Mandant, Ordner; Anmeldung im Browser             |
 | Google Drive                 | Client-ID, Geheimnis, Ordner (auch geteilte Ablagen); Anmeldung im Browser |
@@ -64,11 +82,29 @@ DataSend an. Für alle Ziele außer E-Mail gilt:
 - **Erst als `.part` hochladen**, dann umbenennen, damit am Ziel niemand eine halbe Datei abholt
   (Ordner, FTP, SFTP, WebDAV; die Cloud-Speicher zeigen eine Datei ohnehin erst, wenn sie
   vollständig da ist)
+- **Nach dem Hochladen prüfen:** DataSend vergleicht die Größe am Ziel mit der lokalen Datei. Eine
+  Abweichung gilt als fehlgeschlagener Versuch und wird wiederholt – wichtig vor allem zusammen
+  mit „nach dem Versand löschen“. Der HTTP-Upload verrät keine Größe und prüft nichts.
+- **Abgebrochene Uploads fortsetzen:** Bei FTP und SFTP hängt der nächste Versuch desselben Laufs
+  nur den Rest an, statt eine große Datei von vorn zu senden.
 - **Als ZIP** übertragen (Reiter „E-Mail“, Abschnitt Anhänge)
 - **Danach eine E-Mail senden**, z. B. „{count} Dateien liegen bereit“
 - **Verbindung testen** prüft Erreichbarkeit und Anmeldung. Bei SFTP zeigt der Test den
   Fingerabdruck des Servers und bietet an, ihn zu hinterlegen; spätere Läufe brechen ab, wenn sich
   ein anderer Server meldet.
+
+Google Cloud Storage geht über das S3-Ziel: Endpunkt `https://storage.googleapis.com` und ein
+HMAC-Schlüssel aus den Interoperabilitäts-Einstellungen des Buckets. HTTP-Verbindungen (WebDAV,
+HTTP-Upload, Cloud-Speicher) nutzen den Proxy, der in Windows eingestellt ist.
+
+#### Azure Blob Storage einrichten
+
+Im Azure-Portal am Container unter „Freigegebene Zugriffstoken“ ein SAS-Token erzeugen, mit den
+Rechten **Erstellen** und **Schreiben**. Sollen vorhandene Dateien erkannt und Uploads geprüft
+werden, zusätzlich **Lesen** und **Auflisten**. In DataSend entweder die Adresse des Containers
+(`https://konto.blob.core.windows.net/container`) und das Token getrennt eintragen oder die ganze
+„Blob-SAS-URL“ in das Adressfeld einfügen. Das Token hat ein Ablaufdatum; danach scheitern die
+Läufe, bis ein neues eingetragen ist.
 
 #### Dropbox, OneDrive und Google Drive einrichten
 
@@ -118,7 +154,42 @@ An, Cc, Bcc, Antwortadresse, eigener Absender je Auftrag, Priorität, Lesebestä
 Anhänge gehen einzeln oder als ZIP raus. Über der Größengrenze verteilt DataSend die Dateien auf
 mehrere E-Mails („Teil 1 von 3“).
 
-Platzhalter für Betreff, Text, ZIP-Name, Quellpfade und Archivordner:
+#### Anmeldung am Postausgang: Passwort oder OAuth
+
+In den Einstellungen steht unter „Anmeldung“, wie sich DataSend am Postausgangsserver ausweist:
+
+- **Benutzer und Passwort** – für eigene Mailserver und die meisten Anbieter. Gmail nimmt hier nur
+  ein App-Passwort an.
+- **Microsoft 365 / Outlook.com (OAuth)** – Microsoft schaltet die Anmeldung mit Passwort für SMTP
+  ab. Im Microsoft Entra Admin Center eine App registrieren, die delegierte Berechtigung
+  `SMTP.Send` (Office 365 Exchange Online) vergeben und die öffentlichen Clientflows zulassen. Im
+  Mandanten muss „Authentifiziertes SMTP“ für das Postfach erlaubt sein. In DataSend die
+  Anwendungs-ID und als Benutzer die Adresse des Postfachs eintragen, dann **Anmelden …**.
+- **Gmail / Google Workspace (OAuth)** – in der Google Cloud Console einen OAuth-Client vom Typ
+  „Desktop-App“ anlegen und die Gmail-API einschalten; Client-ID und Geheimnis eintragen, dann
+  **Anmelden …**. Google bietet für SMTP nur den vollen Zugriff auf das Postfach
+  (`https://mail.google.com/`) an. Für den Veröffentlichungsstatus gilt dasselbe wie bei Google
+  Drive: Im Status „Test“ verfällt die Anmeldung nach 7 Tagen.
+
+#### Verschlüsseln und umbenennen (Reiter „Erweitert“)
+
+- **Name am Ziel:** ein Muster wie `{date:yyyy-MM-dd}_{name}{ext}` benennt die Dateien am Ziel und
+  als Anhang um. `{name}` ist der Dateiname ohne Endung, `{ext}` die Endung mit Punkt, `{filedate}`
+  das Änderungsdatum der Datei. Die Quelldateien bleiben, wie sie sind.
+- **ZIP-Passwort:** verschlüsselt das ZIP-Archiv mit AES-256. Zum Öffnen braucht der Empfänger ein
+  Programm wie 7-Zip; der Windows-Explorer kann AES-verschlüsselte ZIPs nicht entpacken. Das
+  Passwort muss den Empfänger auf einem anderen Weg erreichen.
+- **PGP-Schlüssel:** Mit dem öffentlichen OpenPGP-Schlüssel des Empfängers (`.asc`) verschlüsselt
+  DataSend jede Datei bzw. das ZIP; sie bekommen die Endung `.pgp`. Öffnen kann sie nur, wer den
+  privaten Schlüssel hat, etwa mit GnuPG oder Kleopatra. Signiert wird nicht.
+- **Befehl vorher / nachher:** eine Befehlszeile, die vor dem Ermitteln der Dateien bzw. nach
+  einem erfolgreichen Lauf über `cmd.exe` läuft – etwa ein Export, der die Dateien erst erzeugt.
+  Scheitert der Befehl vorher, wird nichts gesendet. Die Befehle erfahren den Auftrag über
+  `%DATASEND_JOB%`, der Befehl nachher außerdem `%DATASEND_STATUS%` und `%DATASEND_FILE_COUNT%`.
+
+#### Platzhalter
+
+Für Betreff, Text, ZIP-Name, Quellpfade und Archivordner:
 
 | Platzhalter                          | Bedeutung                                         |
 |--------------------------------------|---------------------------------------------------|
@@ -153,10 +224,25 @@ Autostart des Benutzers. Er überwacht die Quellordner, wartet nach der letzten 
 eingestellte Zeit ab und sendet dann, was noch nicht gesendet wurde. Netzlaufwerke prüft er
 zusätzlich alle 5 Minuten. DataSend trägt ihn ein und aus, je nachdem, ob ein Auftrag ihn braucht.
 
-> [!IMPORTANT]
-> Alle automatischen Läufe setzen voraus, dass der Benutzer an Windows angemeldet ist. Das
-> SMTP-Passwort ist an sein Windows-Konto gebunden (DPAPI) und Netzlaufwerke sind nur in seiner
-> Sitzung verbunden.
+#### Ohne angemeldeten Benutzer
+
+Ohne weiteres Zutun laufen die Aufträge nur, solange der Benutzer an Windows angemeldet ist. Mit
+der Einstellung **Aufträge auch ausführen, wenn niemand angemeldet ist** trägt DataSend die
+Aufgaben mit hinterlegtem Windows-Kennwort ein; sie laufen dann auch auf einem Server, an dem
+niemand angemeldet ist. Der Hintergrund-Agent startet in diesem Fall mit dem Rechner statt mit der
+Anmeldung und hat kein Symbol im Infobereich; Aufträge „bei der Anmeldung“ laufen dann beim Start
+des Rechners.
+
+- DataSend fragt das Windows-Kennwort beim Einschalten und danach einmal je Sitzung, wenn ein
+  Auftrag gespeichert wird. Es speichert das Kennwort nicht; Windows verwahrt es bei der Aufgabe.
+- Nach einer Änderung des Windows-Kennworts laufen die Aufgaben nicht mehr, bis die Einstellung
+  einmal aus- und wieder eingeschaltet wurde.
+- Das Konto braucht das Recht „Anmelden als Stapelverarbeitungsauftrag“. Administratoren haben es;
+  bei anderen Konten meldet DataSend, wenn es fehlt.
+- Netzlaufwerke mit Buchstaben gibt es ohne Anmeldung nicht. Quellen und Ziele auf Freigaben
+  deshalb als `\\server\freigabe\…` angeben.
+- Die Läufe arbeiten weiter unter dem Benutzerkonto, weil Passwörter und Anmeldungen daran
+  gebunden sind (DPAPI).
 
 ### Nach dem Versand
 
@@ -177,6 +263,7 @@ gelöscht.
 | `/dry-run`             | Mit `/run`: nur ermitteln, nichts senden       |
 | `/agent`               | Hintergrund-Agent starten                      |
 | `/verbose`             | Ausführliches Protokoll                        |
+| `/uninstall`           | Geplante Aufgaben und Autostart entfernen, Agent beenden |
 | `/help`, `/?`          | Hilfe anzeigen                                 |
 
 Rückgabewert: 0 = gesendet oder nichts zu tun, 1 = Versand fehlgeschlagen, 2 = Auftrag nicht gefunden.
@@ -188,9 +275,19 @@ Rückgabewert: 0 = gesendet oder nichts zu tun, 1 = Versand fehlgeschlagen, 2 = 
 | `%APPDATA%\DataSend`              | Aufträge, Einstellungen, Verlauf, Stand gesendeter Dateien, Cloud-Anmeldungen |
 | `%LOCALAPPDATA%\DataSend\Logs`    | Protokolle                                                |
 
-Die Umgebungsvariable `DATASEND_DATA_DIR` lenkt den ersten Ordner um. Aufträge lassen sich über
-**Exportieren** und **Importieren** auf einen anderen Rechner übertragen; das SMTP-Passwort wandert
-dabei nicht mit.
+Die Umgebungsvariable `DATASEND_DATA_DIR` lenkt den ersten Ordner um.
+
+Für den Umzug auf einen anderen Rechner oder ein anderes Windows-Konto gibt es zwei Wege:
+
+- **Sicherung** (Einstellungen → Sicherung …) nimmt alles mit: Aufträge, Einstellungen, Passwörter,
+  Anmeldungen und die Merklisten „schon gesendet“. Die Datei ist mit einem Kennwort verschlüsselt,
+  das Sie beim Erstellen wählen; ohne es lässt sie sich nicht einspielen. Die Einstellung „ohne
+  Anmeldung ausführen“ ist nach dem Einspielen aus und wird am neuen Konto neu gesetzt.
+- **Exportieren / Importieren** (Aufträge) überträgt nur die Aufträge, ohne Passwörter – zum
+  Weitergeben einer Vorlage. Importierte Aufträge sind zunächst inaktiv.
+
+Passwörter und Anmeldungen sind sonst an das Windows-Konto gebunden (DPAPI); die Dateien aus
+`%APPDATA%\DataSend` einfach zu kopieren reicht deshalb nicht.
 
 ## Entwicklung
 
@@ -228,8 +325,10 @@ S3 lässt sich gegen jeden S3-kompatiblen Testserver prüfen, etwa `moto_server 
 $env:DATASEND_TEST_S3 = "http://127.0.0.1:5000"; dotnet test --filter "FullyQualifiedName~S3IntegrationTests"
 ```
 
-Dropbox, OneDrive und Google Drive prüfen die Tests gegen nachgebaute Server auf localhost; gegen die echten
-Dienste lässt sich das nur mit einem eigenen Konto ausprobieren.
+Dropbox, OneDrive, Google Drive und Azure prüfen die Tests gegen nachgebaute Server auf localhost,
+ebenso die OAuth-Anmeldung am Postausgang; gegen die echten Dienste lässt sich das nur mit einem
+eigenen Konto ausprobieren. Bei jedem Push laufen die Tests auf GitHub
+(`.github/workflows/ci.yml`).
 
 Ein weiterer Übertragungsweg ist eine Klasse, die `IFileTransport` umsetzt
 (`Services/Transfers/`); für Ziele mit Ordnern genügen die vier Grundoperationen von
