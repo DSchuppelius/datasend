@@ -6,6 +6,13 @@ Amazon S3, Dropbox, OneDrive/SharePoint oder Google Drive. Es läuft
 nach Zeitplan, bei der Anmeldung oder sobald in einem überwachten Ordner neue Dateien auftauchen.
 Oberfläche und Aufbau folgen [DataClean](https://github.com/DSchuppelius/dataclean).
 
+## Installation
+
+Unter [Releases](https://github.com/DSchuppelius/datasend/releases) liegen ein Installer, die
+einzelne `DataSend.exe` und ein ZIP. Die Exe läuft unter Windows x64 ohne weitere Dateien; .NET
+muss nicht installiert sein. Wie die Pakete entstehen, steht in
+[packaging/README.md](packaging/README.md).
+
 ## Benutzung
 
 1. Für E-Mails unter **Einstellungen** den Postausgangsserver (SMTP) und die Absenderadresse
